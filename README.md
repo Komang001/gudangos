@@ -141,6 +141,30 @@ node tools/dbeaver/install-dbeaver-connection.mjs            # pasang + backup o
 
 Script itu hanya **menambah** satu entri, membuat backup `data-sources.json` lebih dulu, dan menolak jalan bila DBeaver sedang terbuka. Query siap pakai (stok per bin, ledger, isi wave, uji integritas, produktivitas) ada di `tools/dbeaver/gudangos-queries.sql`.
 
+## Dashboard supervisor (desktop)
+
+Aplikasi terpisah untuk supervisor/manager: **http://127.0.0.1:8080/desk** (login `supervisor@gudangos.local` / `Super#12345`).
+
+```bash
+cd apps/desk && npm install && npm run build
+"C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check.py
+```
+
+| Halaman | Isi |
+|---|---|
+| Ringkasan | 4 kartu KPI (dock-to-stock, picking/jam, variance hitung, backlog), backlog per jenis tugas, penyesuaian periode, 12 mutasi stok terakhir |
+| Stok & lokasi | Stok per SKU; klik baris → rincian per bin + lot/serial + expiry |
+| Tugas & wave | Semua tugas terbuka/dikerjakan + progress wave |
+| Persetujuan | Daftar penyesuaian PENDING → detail baris → **Setujui & posting** atau **Tolak** (dengan alasan) |
+| Isi ulang | Saran replenishment (stok picking vs min/max, sumber FEFO) → satu tombol membuat task |
+| Kedaluwarsa | Lot mendekati/melewati expiry, dengan sisa hari dan bin |
+| Slotting ABC | Analisa kelas A/B/C dari riwayat picking + rekomendasi, opsi terapkan ke lokasi |
+| Pesanan | Status order (ordered/allocated/picked) |
+
+Layout desktop: sidebar navigasi + area konten lebar, tabel padat, pemilih gudang dan periode (7/30/90 hari) di header.
+
+Hasil verifikasi otomatis (`apps/desk/scripts/ui-check.py`, Chromium 1440×900): login → 4 kartu KPI tampil → 7 halaman terbuka tanpa error → **menyetujui penyesuaian lewat UI** (toast "Penyesuaian diposting") → analisa slotting menampilkan 2 SKU (A dan C) → 0 error konsol.
+
 ## Fitur efisiensi (yang membedakan dari aplikasi pencatat stok)
 
 Empat mesin yang benar-benar mengurangi langkah kerja, bukan sekadar laporan:

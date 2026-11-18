@@ -747,6 +747,9 @@ function MeScreen({
       <button className="btn btn--danger" type="button" onClick={onLogout}>
         Keluar
       </button>
+      <a className="btn btn--ghost" href="/desk" style={{ textAlign: 'center', textDecoration: 'none' }}>
+        Buka dashboard supervisor (desktop)
+      </a>
       <div className="muted small">GudangOS Operator v0.1.0</div>
     </div>
   );

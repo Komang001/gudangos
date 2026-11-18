@@ -1,17 +1,19 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Menyajikan PWA operator dari origin yang sama dengan API.
- * Alasan: laptop/HP di gudang sering hanya punya satu jalur jaringan, dan satu origin
- * menghilangkan preflight CORS, mixed-content, serta masalah cookie/token.
+ * Menyajikan dua frontend dari origin yang sama dengan API:
+ *   /       -> PWA operator (apps/web)   : HP, scan-first
+ *   /desk   -> Dashboard supervisor      : desktop, tabel & persetujuan
  *
- * Tanpa dependency tambahan: cukup baca file dari disk + SPA fallback ke index.html.
+ * Satu origin menghilangkan preflight CORS, mixed-content, dan masalah token
+ * di jaringan gudang yang sering cuma punya satu jalur.
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST = path.resolve(here, '..', '..', 'web', 'dist');
+const DESK_DIST = path.resolve(here, '..', '..', 'desk', 'dist');
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -29,53 +31,87 @@ const MIME: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-export async function staticRoutes(app: FastifyInstance) {
-  const available = fs.existsSync(path.join(WEB_DIST, 'index.html'));
+/** Kirim file statis dari `root`; null bila tidak ada. */
+function sendFile(root: string, relPath: string, reply: FastifyReply): FastifyReply | null {
+  const candidate = path.resolve(root, relPath);
+  if (!candidate.startsWith(root)) {
+    return reply.status(400).send({ error: { code: 'bad_path', message: 'Path tidak valid' } });
+  }
+  if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) return null;
 
-  app.get('/', async (_req, reply) => {
-    if (!available) {
-      return reply.status(503).type('text/html').send(
-        `<!doctype html><html lang="id"><body style="font:16px system-ui;padding:24px">
-           <h1>GudangOS</h1>
-           <p>PWA operator belum dibangun. Jalankan:</p>
-           <pre>cd apps/web &amp;&amp; npm install &amp;&amp; npm run build</pre>
-           <p>API tetap bisa dipakai di <code>/api/v1</code>.</p>
-           <p><a href="/app">Coba buka /app</a></p>
-         </body></html>`,
-      );
+  const ext = path.extname(candidate).toLowerCase();
+  const hashed = /\.[0-9a-f]{8,}\./i.test(path.basename(candidate));
+  reply.type(MIME[ext] ?? 'application/octet-stream');
+  reply.header('cache-control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
+  return reply.send(fs.createReadStream(candidate));
+}
+
+function sendIndex(root: string, reply: FastifyReply) {
+  const index = path.join(root, 'index.html');
+  if (!fs.existsSync(index)) return false;
+  reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(fs.readFileSync(index));
+  return true;
+}
+
+const notBuilt = (app: 'PWA operator' | 'Dashboard', cmd: string) => `<!doctype html><html lang="id"><body
+  style="font:16px system-ui;padding:32px;max-width:640px">
+  <h1>GudangOS</h1><p>${app} belum dibangun.</p>
+  <pre style="background:#f1f5f9;padding:12px;border-radius:8px">${cmd}</pre>
+  <p>API tetap tersedia di <code>/api/v1</code>.</p></body></html>`;
+
+export async function staticRoutes(app: FastifyInstance) {
+  const pwaReady = fs.existsSync(path.join(WEB_DIST, 'index.html'));
+  const deskReady = fs.existsSync(path.join(DESK_DIST, 'index.html'));
+
+  // ---------- dashboard (desktop) ----------
+  app.get('/desk', async (_req, reply) => {
+    if (!deskReady) {
+      return reply
+        .status(503)
+        .type('text/html')
+        .send(notBuilt('Dashboard', 'cd apps/desk && npm install && npm run build'));
     }
-    const html = fs.readFileSync(path.join(WEB_DIST, 'index.html'));
-    return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(html);
+    sendIndex(DESK_DIST, reply);
+    return reply;
+  });
+
+  app.get('/desk/*', async (req, reply) => {
+    const rel = decodeURIComponent((req.params as { '*': string })['*'] ?? '');
+    if (!deskReady) {
+      return reply.status(503).send({ error: { code: 'desk_not_built', message: 'Dashboard belum dibangun' } });
+    }
+    const sent = sendFile(DESK_DIST, rel, reply);
+    if (sent) return sent;
+    sendIndex(DESK_DIST, reply); // SPA fallback
+    return reply;
+  });
+
+  // ---------- PWA operator (root) ----------
+  app.get('/', async (_req, reply) => {
+    if (!pwaReady) {
+      return reply
+        .status(503)
+        .type('text/html')
+        .send(notBuilt('PWA operator', 'cd apps/web && npm install && npm run build'));
+    }
+    sendIndex(WEB_DIST, reply);
+    return reply;
   });
 
   app.get('/*', async (req, reply) => {
     const urlPath = decodeURIComponent((req.params as { '*': string })['*'] ?? '');
 
-    // Jangan pernah menyerobot rute API.
     if (urlPath.startsWith('api/')) {
       return reply.status(404).send({ error: { code: 'not_found', message: 'Rute API tidak ada' } });
     }
-
-    if (!available) {
+    if (!pwaReady) {
       return reply.status(503).send({ error: { code: 'web_not_built', message: 'PWA belum dibangun' } });
     }
 
-    // Cegah path traversal: resolve lalu pastikan masih di dalam WEB_DIST.
-    const candidate = path.resolve(WEB_DIST, urlPath);
-    if (!candidate.startsWith(WEB_DIST)) {
-      return reply.status(400).send({ error: { code: 'bad_path', message: 'Path tidak valid' } });
-    }
+    const sent = sendFile(WEB_DIST, urlPath, reply);
+    if (sent) return sent;
 
-    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-      const ext = path.extname(candidate).toLowerCase();
-      const hashed = /\.[0-9a-f]{8,}\./i.test(path.basename(candidate));
-      reply.type(MIME[ext] ?? 'application/octet-stream');
-      reply.header('cache-control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
-      return reply.send(fs.createReadStream(candidate));
-    }
-
-    // SPA fallback
-    const html = fs.readFileSync(path.join(WEB_DIST, 'index.html'));
-    return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(html);
+    sendIndex(WEB_DIST, reply); // SPA fallback
+    return reply;
   });
 }

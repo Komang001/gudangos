@@ -1,0 +1,1122 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import { api, ApiError, clearSession, fmtDate, fmtNum, getUser, getToken, login, type User } from './api';
+
+type Page = 'ringkasan' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan';
+
+const PAGE_TITLE: Record<Page, string> = {
+  ringkasan: 'Ringkasan operasi',
+  stok: 'Stok & lokasi',
+  tugas: 'Antrean tugas & wave',
+  persetujuan: 'Persetujuan penyesuaian',
+  isiulang: 'Isi ulang bin picking',
+  kedaluwarsa: 'Kedaluwarsa & FEFO',
+  slotting: 'Slotting ABC',
+  pesanan: 'Pesanan keluar',
+};
+
+type Site = { id: string; code: string; name: string; location_count: string };
+
+// ---------------------------------------------------------------------------
+// Hook loader sederhana
+// ---------------------------------------------------------------------------
+function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const run = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await fn());
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Gagal menghubungi server');
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+
+  useEffect(() => {
+    void run();
+  }, [run]);
+
+  return { data, error, loading, reload: run };
+}
+
+// ---------------------------------------------------------------------------
+// App shell
+// ---------------------------------------------------------------------------
+export default function App() {
+  const [user, setUser] = useState<User | null>(getUser());
+  const [page, setPage] = useState<Page>('ringkasan');
+  const [siteId, setSiteId] = useState<string>('');
+  const [days, setDays] = useState(30);
+  const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
+
+  const notify = useCallback((kind: 'ok' | 'err', text: string) => {
+    setToast({ kind, text });
+    window.setTimeout(() => setToast(null), 4200);
+  }, []);
+
+  // Daftar gudang baru dimuat setelah ada sesi; kalau dimuat sebelum login,
+  // request-nya 401 dan dashboard akan selamanya menampilkan "memuat…".
+  const sites = useLoad<{ data: Site[] }>(
+    () => (user ? api('/api/v1/sites') : Promise.resolve({ data: [] as Site[] })),
+    [user],
+  );
+  useEffect(() => {
+    if (!siteId && sites.data?.data.length) setSiteId(sites.data.data[0]!.id);
+  }, [sites.data, siteId]);
+
+  const refreshBadges = useCallback(async () => {
+    try {
+      const res = await api<{ data: unknown[] }>('/api/v1/adjustments?status=PENDING');
+      setPendingApprovals(res.data.length);
+    } catch {
+      setPendingApprovals(0);
+    }
+  }, []);
+  useEffect(() => {
+    if (user) void refreshBadges();
+  }, [user, refreshBadges, page]);
+
+  if (!getToken() || !user) {
+    return (
+      <LoginScreen
+        onLogged={(u) => {
+          setUser(u);
+          setPage('ringkasan');
+        }}
+      />
+    );
+  }
+
+  const ctx = { siteId, days, notify, refreshBadges };
+
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand__dot" />
+          <div>
+            <div className="brand__name">GudangOS</div>
+            <div className="brand__sub">Dashboard supervisor</div>
+          </div>
+        </div>
+
+        <label className="field field--tight">
+          <span>Gudang</span>
+          <select value={siteId} onChange={(e) => setSiteId(e.target.value)}>
+            {(sites.data?.data ?? []).map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code} — {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <nav className="nav">
+          <NavItem active={page === 'ringkasan'} onClick={() => setPage('ringkasan')} label="Ringkasan" />
+          <NavItem active={page === 'stok'} onClick={() => setPage('stok')} label="Stok & lokasi" />
+          <NavItem active={page === 'tugas'} onClick={() => setPage('tugas')} label="Tugas & wave" />
+          <NavItem
+            active={page === 'persetujuan'}
+            onClick={() => setPage('persetujuan')}
+            label="Persetujuan"
+            badge={pendingApprovals}
+          />
+          <NavItem active={page === 'isiulang'} onClick={() => setPage('isiulang')} label="Isi ulang" />
+          <NavItem active={page === 'kedaluwarsa'} onClick={() => setPage('kedaluwarsa')} label="Kedaluwarsa" />
+          <NavItem active={page === 'slotting'} onClick={() => setPage('slotting')} label="Slotting ABC" />
+          <NavItem active={page === 'pesanan'} onClick={() => setPage('pesanan')} label="Pesanan" />
+        </nav>
+
+        <div className="sidebar__foot">
+          <div className="who">
+            <div className="who__name">{user.name}</div>
+            <div className="who__mail">{user.email}</div>
+          </div>
+          <button
+            className="btn btn--ghost btn--sm"
+            type="button"
+            onClick={() => {
+              clearSession();
+              setUser(null);
+            }}
+          >
+            Keluar
+          </button>
+        </div>
+      </aside>
+
+      <main className="main">
+        <header className="topbar">
+          <div>
+            <h1>{PAGE_TITLE[page]}</h1>
+            <div className="muted small">
+              {sites.data?.data.find((s) => s.id === siteId)?.name ?? 'memuat…'}
+            </div>
+          </div>
+          <div className="topbar__actions">
+            <label className="field field--tight field--inline">
+              <span>Periode</span>
+              <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                <option value={7}>7 hari</option>
+                <option value={30}>30 hari</option>
+                <option value={90}>90 hari</option>
+              </select>
+            </label>
+          </div>
+        </header>
+
+        <section className="content">
+          {!siteId && <div className="empty">Memuat data gudang…</div>}
+          {siteId && page === 'ringkasan' && <OverviewPage {...ctx} />}
+          {siteId && page === 'stok' && <StockPage {...ctx} />}
+          {siteId && page === 'tugas' && <TasksPage {...ctx} />}
+          {siteId && page === 'persetujuan' && <ApprovalsPage {...ctx} />}
+          {siteId && page === 'isiulang' && <ReplenishPage {...ctx} />}
+          {siteId && page === 'kedaluwarsa' && <ExpiryPage {...ctx} />}
+          {siteId && page === 'slotting' && <SlottingPage {...ctx} />}
+          {siteId && page === 'pesanan' && <OrdersPage {...ctx} />}
+        </section>
+      </main>
+
+      {toast && <div className={`toast toast--${toast.kind}`}>{toast.text}</div>}
+    </div>
+  );
+}
+
+function NavItem({
+  active,
+  onClick,
+  label,
+  badge,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  badge?: number;
+}) {
+  return (
+    <button className={`nav__item ${active ? 'nav__item--on' : ''}`} type="button" onClick={onClick}>
+      <span>{label}</span>
+      {badge ? <span className="nav__badge">{badge}</span> : null}
+    </button>
+  );
+}
+
+type Ctx = {
+  siteId: string;
+  days: number;
+  notify: (kind: 'ok' | 'err', text: string) => void;
+  refreshBadges: () => Promise<void>;
+};
+
+function LoginScreen({ onLogged }: { onLogged: (u: User) => void }) {
+  const [email, setEmail] = useState('supervisor@gudangos.local');
+  const [password, setPassword] = useState('Super#12345');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div className="login">
+      <form
+        className="card login__card"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError(null);
+          try {
+            onLogged(await login(email, password));
+          } catch (err) {
+            setError(err instanceof ApiError ? err.message : 'Tidak bisa menghubungi server');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <div className="brand brand--login">
+          <span className="brand__dot" />
+          <div>
+            <div className="brand__name">GudangOS</div>
+            <div className="brand__sub">Dashboard supervisor</div>
+          </div>
+        </div>
+        <label className="field">
+          <span>Email</span>
+          <input value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+        </label>
+        <label className="field">
+          <span>Password</span>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+          />
+        </label>
+        {error && <div className="error">{error}</div>}
+        <button className="btn btn--primary" type="submit" disabled={busy}>
+          {busy ? 'Memeriksa…' : 'Masuk'}
+        </button>
+        <div className="muted small">
+          Demo: <code>supervisor@gudangos.local / Super#12345</code>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Ringkasan
+// ---------------------------------------------------------------------------
+type Kpi = {
+  dock_to_stock: { receipts: number; avg_minutes: number | null; worst_minutes: number | null };
+  picking: { tasks_done: number; lines_per_hour: number | null; avg_minutes: number | null; vs_standard_pct: number | null };
+  backlog: { task_type: string; open: number; in_progress: number }[];
+  accuracy: { count_lines: number; variance_lines: number; variance_pct: number | null };
+  adjustments: { posted: number; qty_total: number };
+};
+
+function OverviewPage({ siteId, days }: Ctx) {
+  const kpi = useLoad<Kpi>(() => api(`/api/v1/reports/efficiency?site_id=${siteId}&days=${days}`), [siteId, days]);
+  const ledger = useLoad<{ data: { id: string; movement_type: string; sku: string; qty_delta: string; qty_after: string; location_code: string; occurred_at: string; actor: string | null }[] }>(
+    () => api('/api/v1/inventory/ledger?limit=12'),
+    [siteId],
+  );
+
+  if (kpi.error) return <div className="error">{kpi.error}</div>;
+  if (!kpi.data) return <div className="empty">Memuat KPI…</div>;
+  const k = kpi.data;
+  const backlogTotal = k.backlog.reduce((s, b) => s + b.open + b.in_progress, 0);
+
+  return (
+    <div className="stack">
+      <div className="grid grid--4">
+        <KpiCard
+          label="Dock-to-stock"
+          value={k.dock_to_stock.avg_minutes === null ? '—' : `${fmtNum(k.dock_to_stock.avg_minutes, 1)} mnt`}
+          hint={`${k.dock_to_stock.receipts} penerimaan · terburuk ${fmtNum(k.dock_to_stock.worst_minutes, 1)} mnt`}
+        />
+        <KpiCard
+          label="Picking / jam"
+          value={k.picking.lines_per_hour === null ? '—' : fmtNum(k.picking.lines_per_hour)}
+          hint={`${k.picking.tasks_done} task · ${k.picking.vs_standard_pct ?? '—'}% dari standar`}
+        />
+        <KpiCard
+          label="Variance hitung"
+          value={k.accuracy.variance_pct === null ? '—' : `${fmtNum(k.accuracy.variance_pct, 1)}%`}
+          hint={`${k.accuracy.variance_lines} dari ${k.accuracy.count_lines} baris dihitung`}
+          tone={k.accuracy.variance_pct !== null && k.accuracy.variance_pct > 5 ? 'warn' : 'ok'}
+        />
+        <KpiCard label="Backlog tugas" value={fmtNum(backlogTotal)} hint="terbuka + dikerjakan" tone={backlogTotal > 20 ? 'warn' : 'ok'} />
+      </div>
+
+      <div className="grid grid--2">
+        <Panel title="Backlog per jenis tugas">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Jenis</th>
+                <th className="num">Terbuka</th>
+                <th className="num">Dikerjakan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(k.backlog.length ? k.backlog : []).map((b) => (
+                <tr key={b.task_type}>
+                  <td>{b.task_type}</td>
+                  <td className="num">{b.open}</td>
+                  <td className="num">{b.in_progress}</td>
+                </tr>
+              ))}
+              {k.backlog.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="muted">
+                    Tidak ada tugas.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </Panel>
+
+        <Panel title="Penyesuaian stok (periode)">
+          <div className="bigstat">
+            <div>
+              <div className="bigstat__value">{k.adjustments.posted}</div>
+              <div className="muted small">penyesuaian diposting</div>
+            </div>
+            <div>
+              <div className="bigstat__value">{fmtNum(k.adjustments.qty_total)}</div>
+              <div className="muted small">total qty dikoreksi</div>
+            </div>
+          </div>
+          <p className="muted small">
+            Angka besar = banyak selisih fisik. Periksa halaman Persetujuan dan hasil hitung.
+          </p>
+        </Panel>
+      </div>
+
+      <Panel title="Mutasi stok terakhir">
+        {ledger.error && <div className="error">{ledger.error}</div>}
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>Jenis</th>
+              <th>SKU</th>
+              <th>Bin</th>
+              <th className="num">Delta</th>
+              <th className="num">Saldo</th>
+              <th>Oleh</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(ledger.data?.data ?? []).map((r) => (
+              <tr key={r.id}>
+                <td className="nowrap">{fmtDate(r.occurred_at)}</td>
+                <td>
+                  <span className={`pill pill--${r.movement_type.toLowerCase()}`}>{r.movement_type}</span>
+                </td>
+                <td>{r.sku}</td>
+                <td className="mono">{r.location_code}</td>
+                <td className={`num ${Number(r.qty_delta) < 0 ? 'neg' : 'pos'}`}>{fmtNum(r.qty_delta, 2)}</td>
+                <td className="num">{fmtNum(r.qty_after, 2)}</td>
+                <td className="muted">{r.actor ?? 'sistem'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Panel>
+    </div>
+  );
+}
+
+function KpiCard({ label, value, hint, tone }: { label: string; value: string; hint: string; tone?: 'ok' | 'warn' }) {
+  return (
+    <div className={`kpi ${tone ? `kpi--${tone}` : ''}`}>
+      <div className="kpi__label">{label}</div>
+      <div className="kpi__value">{value}</div>
+      <div className="kpi__hint">{hint}</div>
+    </div>
+  );
+}
+
+function Panel({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="card">
+      <div className="card__head">
+        <h2>{title}</h2>
+        <div className="card__actions">{actions}</div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Stok
+// ---------------------------------------------------------------------------
+type StockRow = {
+  item_id: string;
+  sku: string;
+  name: string;
+  tracking_mode: string;
+  qty_on_hand: string;
+  qty_available: string;
+  qty_reserved: string;
+  bin_count: string;
+};
+type SlotRow = {
+  item_id: string;
+  qty: string;
+  qty_reserved: string;
+  qty_available: string;
+  location_code: string;
+  zone_code: string;
+  lot_no: string | null;
+  expiry_date: string | null;
+  serial_no: string | null;
+  sku: string;
+};
+
+function StockPage({ siteId }: Ctx) {
+  const stock = useLoad<{ data: StockRow[] }>(() => api(`/api/v1/inventory/available?site_id=${siteId}`), [siteId]);
+  const slots = useLoad<{ data: SlotRow[] }>(() => api(`/api/v1/inventory/slots?site_id=${siteId}&limit=300`), [siteId]);
+  const [openItem, setOpenItem] = useState<string | null>(null);
+
+  const rows = stock.data?.data ?? [];
+  const detail = (slots.data?.data ?? []).filter((s) => s.item_id === openItem);
+
+  return (
+    <div className="stack">
+      {stock.error && <div className="error">{stock.error}</div>}
+      <Panel title="Stok per SKU" actions={<span className="muted small">{rows.length} SKU</span>}>
+        <table className="table table--hover">
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Nama</th>
+              <th>Tracking</th>
+              <th className="num">On hand</th>
+              <th className="num">Tersedia</th>
+              <th className="num">Direservasi</th>
+              <th className="num">Bin</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr
+                key={r.item_id}
+                className={openItem === r.item_id ? 'row--on' : ''}
+                onClick={() => setOpenItem(openItem === r.item_id ? null : r.item_id)}
+              >
+                <td className="mono">{r.sku}</td>
+                <td>{r.name}</td>
+                <td>
+                  <span className="tag">{r.tracking_mode}</span>
+                </td>
+                <td className="num">{fmtNum(r.qty_on_hand, 2)}</td>
+                <td className="num">{fmtNum(r.qty_available, 2)}</td>
+                <td className="num">{fmtNum(r.qty_reserved, 2)}</td>
+                <td className="num">{r.bin_count}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="muted">
+                  Belum ada stok.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Panel>
+
+      {openItem && (
+        <Panel title={`Lokasi & identitas — ${rows.find((r) => r.item_id === openItem)?.sku ?? ''}`}>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Bin</th>
+                <th>Zona</th>
+                <th>Lot / Serial</th>
+                <th>Expiry</th>
+                <th className="num">Qty</th>
+                <th className="num">Reserved</th>
+                <th className="num">Tersedia</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail.map((s, i) => (
+                <tr key={`${s.location_code}-${i}`}>
+                  <td className="mono">{s.location_code}</td>
+                  <td>{s.zone_code}</td>
+                  <td className="mono">{s.serial_no ?? s.lot_no ?? '—'}</td>
+                  <td>{s.expiry_date ?? '—'}</td>
+                  <td className="num">{fmtNum(s.qty, 2)}</td>
+                  <td className="num">{fmtNum(s.qty_reserved, 2)}</td>
+                  <td className="num">{fmtNum(s.qty_available, 2)}</td>
+                </tr>
+              ))}
+              {detail.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="muted">
+                    Tidak ada slot tersedia untuk barang ini.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tugas & wave
+// ---------------------------------------------------------------------------
+type TaskRow = {
+  id: string;
+  task_type: string;
+  status: string;
+  qty: string | null;
+  uom_code: string | null;
+  sku: string | null;
+  from_location: string | null;
+  to_location: string | null;
+  identity: string | null;
+  created_at: string;
+  assignee?: string | null;
+};
+type WaveRow = {
+  id: string;
+  wave_no: string;
+  status: string;
+  strategy: string;
+  order_count: number;
+  task_count: string;
+  task_done: string;
+  created_at: string;
+};
+
+function TasksPage({ siteId }: Ctx) {
+  const open = useLoad<{ data: TaskRow[] }>(() => api('/api/v1/tasks?status=OPEN&limit=200'), [siteId]);
+  const assigned = useLoad<{ data: TaskRow[] }>(() => api('/api/v1/tasks?status=ASSIGNED&limit=200'), [siteId]);
+  const waves = useLoad<{ data: WaveRow[] }>(() => api('/api/v1/waves'), [siteId]);
+
+  const rows = useMemo(
+    () => [...(assigned.data?.data ?? []), ...(open.data?.data ?? [])],
+    [open.data, assigned.data],
+  );
+
+  return (
+    <div className="stack">
+      <Panel title="Tugas terbuka" actions={<span className="muted small">{rows.length} tugas</span>}>
+        {open.error && <div className="error">{open.error}</div>}
+        <table className="table table--compact">
+          <thead>
+            <tr>
+              <th>Jenis</th>
+              <th>Status</th>
+              <th>SKU</th>
+              <th>Identitas</th>
+              <th>Dari → Ke</th>
+              <th className="num">Qty</th>
+              <th>Dibuat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((t) => (
+              <tr key={t.id}>
+                <td>
+                  <span className={`pill pill--${t.task_type.toLowerCase()}`}>{t.task_type}</span>
+                </td>
+                <td>{t.status}</td>
+                <td className="mono">{t.sku ?? '—'}</td>
+                <td className="mono">{t.identity ?? '—'}</td>
+                <td className="mono">
+                  {t.from_location ?? '—'} → {t.to_location ?? '—'}
+                </td>
+                <td className="num">
+                  {fmtNum(t.qty, 2)} {t.uom_code ?? ''}
+                </td>
+                <td className="nowrap muted">{fmtDate(t.created_at)}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="muted">
+                  Antrean bersih.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Panel>
+
+      <Panel title="Wave picking">
+        <table className="table table--compact">
+          <thead>
+            <tr>
+              <th>Wave</th>
+              <th>Status</th>
+              <th>Strategi</th>
+              <th className="num">Order</th>
+              <th className="num">Progress</th>
+              <th>Dibuat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(waves.data?.data ?? []).map((w) => (
+              <tr key={w.id}>
+                <td className="mono">{w.wave_no}</td>
+                <td>{w.status}</td>
+                <td>{w.strategy}</td>
+                <td className="num">{w.order_count}</td>
+                <td className="num">
+                  {w.task_done}/{w.task_count}
+                </td>
+                <td className="nowrap muted">{fmtDate(w.created_at)}</td>
+              </tr>
+            ))}
+            {(waves.data?.data ?? []).length === 0 && (
+              <tr>
+                <td colSpan={6} className="muted">
+                  Belum ada wave.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Panel>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Persetujuan
+// ---------------------------------------------------------------------------
+type AdjRow = {
+  id: string;
+  adj_no: string;
+  reason_code: string;
+  status: string;
+  source_type: string | null;
+  created_at: string;
+  requested_by: string | null;
+  line_count: string;
+  total_delta: number;
+};
+type AdjDetail = {
+  id: string;
+  adj_no: string;
+  reason_code: string;
+  note: string | null;
+  status: string;
+  requested_by: string | null;
+  created_at: string;
+  lines: { id: string; location: string; sku: string; name: string; lot_no: string | null; serial_no: string | null; qty_delta: number; uom_code: string }[];
+};
+
+function ApprovalsPage({ siteId, notify, refreshBadges }: Ctx) {
+  const list = useLoad<{ data: AdjRow[] }>(() => api('/api/v1/adjustments?status=PENDING'), [siteId]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const detail = useLoad<AdjDetail | null>(
+    () => (selected ? api(`/api/v1/adjustments/${selected}`) : Promise.resolve(null)),
+    [selected],
+  );
+  const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState('');
+
+  async function act(kind: 'approve' | 'reject') {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      await api(`/api/v1/adjustments/${selected}/${kind}`, {
+        method: 'POST',
+        body: JSON.stringify(kind === 'reject' ? { reason: reason || undefined } : {}),
+      });
+      notify('ok', kind === 'approve' ? 'Penyesuaian diposting' : 'Penyesuaian ditolak');
+      setSelected(null);
+      setReason('');
+      await list.reload();
+      await refreshBadges();
+    } catch (err) {
+      notify('err', err instanceof ApiError ? err.message : 'Gagal memproses');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <Panel title="Menunggu persetujuan" actions={<span className="muted small">{list.data?.data.length ?? 0} dokumen</span>}>
+        {list.error && <div className="error">{list.error}</div>}
+        <table className="table table--hover table--compact">
+          <thead>
+            <tr>
+              <th>Nomor</th>
+              <th>Sumber</th>
+              <th>Alasan</th>
+              <th className="num">Baris</th>
+              <th className="num">Total delta</th>
+              <th>Diajukan oleh</th>
+              <th>Waktu</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(list.data?.data ?? []).map((a) => (
+              <tr key={a.id} className={selected === a.id ? 'row--on' : ''} onClick={() => setSelected(a.id)}>
+                <td className="mono">{a.adj_no}</td>
+                <td>{a.source_type ?? 'MANUAL'}</td>
+                <td>{a.reason_code}</td>
+                <td className="num">{a.line_count}</td>
+                <td className={`num ${Number(a.total_delta) < 0 ? 'neg' : 'pos'}`}>{fmtNum(a.total_delta, 2)}</td>
+                <td>{a.requested_by ?? '—'}</td>
+                <td className="nowrap muted">{fmtDate(a.created_at)}</td>
+              </tr>
+            ))}
+            {(list.data?.data ?? []).length === 0 && (
+              <tr>
+                <td colSpan={7} className="muted">
+                  Tidak ada yang menunggu persetujuan.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Panel>
+
+      {selected && (
+        <Panel
+          title={`Detail ${detail.data?.adj_no ?? ''}`}
+          actions={
+            <div className="row">
+              <input
+                className="input input--sm"
+                placeholder="Alasan penolakan (opsional)"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <button className="btn btn--ghost btn--sm" type="button" disabled={busy} onClick={() => void act('reject')}>
+                Tolak
+              </button>
+              <button className="btn btn--primary btn--sm" type="button" disabled={busy} onClick={() => void act('approve')}>
+                {busy ? 'Memproses…' : 'Setujui & posting'}
+              </button>
+            </div>
+          }
+        >
+          {detail.error && <div className="error">{detail.error}</div>}
+          <div className="muted small">
+            Pengaju: {detail.data?.requested_by ?? '—'} · catatan: {detail.data?.note ?? '—'}
+          </div>
+          <table className="table table--compact">
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>Barang</th>
+                <th>Bin</th>
+                <th>Lot/Serial</th>
+                <th className="num">Delta</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(detail.data?.lines ?? []).map((l) => (
+                <tr key={l.id}>
+                  <td className="mono">{l.sku}</td>
+                  <td>{l.name}</td>
+                  <td className="mono">{l.location}</td>
+                  <td className="mono">{l.serial_no ?? l.lot_no ?? '—'}</td>
+                  <td className={`num ${l.qty_delta < 0 ? 'neg' : 'pos'}`}>
+                    {fmtNum(l.qty_delta, 2)} {l.uom_code}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted small">
+            Aturan: penyetuju harus berbeda dari pengaju. Jika sama, server menolak dengan kode <code>same_user_approval</code>.
+          </p>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Isi ulang
+// ---------------------------------------------------------------------------
+type Suggestion = {
+  item_id: string;
+  sku: string;
+  pick_qty: number;
+  min_qty: number;
+  max_qty: number;
+  needed: number;
+  taskable_qty: number;
+  target: { location_id: string; code: string } | null;
+  source: { code: string; available: number; lot_no: string | null }[];
+};
+
+function ReplenishPage({ siteId, notify }: Ctx) {
+  const sug = useLoad<{ data: Suggestion[] }>(() => api(`/api/v1/replenishment/suggestions?site_id=${siteId}`), [siteId]);
+  const [busy, setBusy] = useState(false);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const res = await api<{ created: number }>('/api/v1/replenishment/run', {
+        method: 'POST',
+        body: JSON.stringify({ site_id: siteId }),
+      });
+      notify('ok', `${res.created} task isi ulang dibuat`);
+      await sug.reload();
+    } catch (err) {
+      notify('err', err instanceof ApiError ? err.message : 'Gagal membuat task');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const rows = sug.data?.data ?? [];
+  const total = rows.reduce((s, r) => s + r.taskable_qty, 0);
+
+  return (
+    <div className="stack">
+      <Panel
+        title="Bin picking di bawah minimum"
+        actions={
+          <button className="btn btn--primary btn--sm" type="button" disabled={busy || total <= 0} onClick={() => void run()}>
+            {busy ? 'Membuat…' : `Buat task isi ulang (${fmtNum(total)})`}
+          </button>
+        }
+      >
+        {sug.error && <div className="error">{sug.error}</div>}
+        <table className="table table--compact">
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th className="num">Stok picking</th>
+              <th className="num">Min</th>
+              <th className="num">Max</th>
+              <th className="num">Butuh</th>
+              <th className="num">Bisa diisi</th>
+              <th>Target bin</th>
+              <th>Sumber</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.item_id}>
+                <td className="mono">{r.sku}</td>
+                <td className="num">{fmtNum(r.pick_qty, 2)}</td>
+                <td className="num">{fmtNum(r.min_qty, 2)}</td>
+                <td className="num">{fmtNum(r.max_qty, 2)}</td>
+                <td className="num">{fmtNum(r.needed, 2)}</td>
+                <td className="num pos">{fmtNum(r.taskable_qty, 2)}</td>
+                <td className="mono">{r.target?.code ?? '—'}</td>
+                <td className="mono small">
+                  {r.source.length === 0
+                    ? 'tidak ada stok cadangan'
+                    : r.source.map((s) => `${s.code} (${fmtNum(s.available, 2)})`).join(', ')}
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={8} className="muted">
+                  Semua bin picking di atas minimum. Tidak ada yang perlu diisi.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Panel>
+      <p className="muted small">
+        Task yang dibuat berstatus OPEN. Stok baru berpindah setelah operator menyelesaikannya, sehingga tetap tercatat siapa yang memindahkan.
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Kedaluwarsa
+// ---------------------------------------------------------------------------
+type Expiring = { sku: string; name: string; lot_no: string; expiry_date: string; days_left: number; qty: number; bins: string };
+
+function ExpiryPage({ siteId, days }: Ctx) {
+  const exp = useLoad<{ days: number; expired: number; soon: number; data: Expiring[] }>(
+    () => api(`/api/v1/inventory/expiring?days=365&site_id=${siteId}`),
+    [siteId, days],
+  );
+
+  return (
+    <div className="stack">
+      <div className="grid grid--3">
+        <KpiCard label="Sudah kedaluwarsa" value={fmtNum(exp.data?.expired ?? 0)} hint="lot dengan expiry lewat" tone={(exp.data?.expired ?? 0) > 0 ? 'warn' : 'ok'} />
+        <KpiCard label="Akan kedaluwarsa" value={fmtNum(exp.data?.soon ?? 0)} hint="lot dalam horizon data" />
+        <KpiCard label="SKU terpengaruh" value={fmtNum(new Set((exp.data?.data ?? []).map((e) => e.sku)).size)} hint="perlu tindakan FEFO" />
+      </div>
+      <Panel title="Daftar lot">
+        {exp.error && <div className="error">{exp.error}</div>}
+        <table className="table table--compact">
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Barang</th>
+              <th>Lot</th>
+              <th>Expiry</th>
+              <th className="num">Sisa hari</th>
+              <th className="num">Qty</th>
+              <th>Bin</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(exp.data?.data ?? []).map((e, i) => (
+              <tr key={`${e.lot_no}-${i}`}>
+                <td className="mono">{e.sku}</td>
+                <td>{e.name}</td>
+                <td className="mono">{e.lot_no}</td>
+                <td>{e.expiry_date}</td>
+                <td className={`num ${e.days_left < 0 ? 'neg' : e.days_left <= 30 ? 'warn' : ''}`}>{e.days_left}</td>
+                <td className="num">{fmtNum(e.qty, 2)}</td>
+                <td className="mono">{e.bins}</td>
+              </tr>
+            ))}
+            {(exp.data?.data ?? []).length === 0 && (
+              <tr>
+                <td colSpan={7} className="muted">
+                  Tidak ada lot dengan tanggal kedaluwarsa.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Panel>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Slotting ABC
+// ---------------------------------------------------------------------------
+type SlottingItem = {
+  sku: string;
+  picks: number;
+  qty: number;
+  share: number;
+  abc: 'A' | 'B' | 'C';
+  current_pick_order: number | null;
+  bins: string;
+  recommendation: string | null;
+};
+
+function SlottingPage({ siteId, days, notify }: Ctx) {
+  const [result, setResult] = useState<{ items: SlottingItem[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function analyze(apply: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<{ items: SlottingItem[] }>('/api/v1/reports/slotting/analyze', {
+        method: 'POST',
+        body: JSON.stringify({ site_id: siteId, window_days: days, apply }),
+      });
+      setResult(res);
+      notify('ok', apply ? 'Kelas ABC diterapkan ke lokasi' : `Analisa selesai (${res.items.length} SKU)`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Gagal menganalisa');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <Panel
+        title={`Analisa ${days} hari terakhir`}
+        actions={
+          <div className="row">
+            <button className="btn btn--ghost btn--sm" type="button" disabled={busy} onClick={() => void analyze(false)}>
+              Analisa
+            </button>
+            <button className="btn btn--primary btn--sm" type="button" disabled={busy} onClick={() => void analyze(true)}>
+              Analisa & terapkan
+            </button>
+          </div>
+        }
+      >
+        {error && <div className="error">{error}</div>}
+        {!result && <div className="muted">Belum ada hasil. Klik Analisa. Data diambil dari riwayat picking.</div>}
+        {result && (
+          <table className="table table--compact">
+            <thead>
+              <tr>
+                <th>Kelas</th>
+                <th>SKU</th>
+                <th className="num">Volume</th>
+                <th className="num">Porsi</th>
+                <th className="num">Pick order</th>
+                <th>Bin</th>
+                <th>Rekomendasi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.items.map((i) => (
+                <tr key={i.sku}>
+                  <td>
+                    <span className={`abc abc--${i.abc}`}>{i.abc}</span>
+                  </td>
+                  <td className="mono">{i.sku}</td>
+                  <td className="num">{fmtNum(i.qty, 2)}</td>
+                  <td className="num">{(i.share * 100).toFixed(1)}%</td>
+                  <td className="num">{i.current_pick_order ?? '—'}</td>
+                  <td className="mono small">{i.bins}</td>
+                  <td className="small">{i.recommendation ?? '—'}</td>
+                </tr>
+              ))}
+              {result.items.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="muted">
+                    Belum ada riwayat picking pada periode ini.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pesanan
+// ---------------------------------------------------------------------------
+type OrderRow = {
+  id: string;
+  order_no: string;
+  status: string;
+  channel: string | null;
+  priority: number;
+  customer: string | null;
+  qty_ordered: string;
+  qty_allocated: string;
+  qty_picked: string;
+  created_at: string;
+};
+
+function OrdersPage({ siteId }: Ctx) {
+  const orders = useLoad<{ data: OrderRow[] }>(() => api('/api/v1/orders?limit=100'), [siteId]);
+
+  return (
+    <Panel title="Pesanan keluar" actions={<span className="muted small">{orders.data?.data.length ?? 0} pesanan</span>}>
+      {orders.error && <div className="error">{orders.error}</div>}
+      <table className="table table--compact">
+        <thead>
+          <tr>
+            <th>Nomor</th>
+            <th>Status</th>
+            <th>Channel</th>
+            <th className="num">Order</th>
+            <th className="num">Alokasi</th>
+            <th className="num">Picking</th>
+            <th>Dibuat</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(orders.data?.data ?? []).map((o) => (
+            <tr key={o.id}>
+              <td className="mono">{o.order_no}</td>
+              <td>
+                <span className={`status status--${o.status.toLowerCase()}`}>{o.status}</span>
+              </td>
+              <td>{o.channel ?? '—'}</td>
+              <td className="num">{fmtNum(o.qty_ordered, 2)}</td>
+              <td className="num">{fmtNum(o.qty_allocated, 2)}</td>
+              <td className="num">{fmtNum(o.qty_picked, 2)}</td>
+              <td className="nowrap muted">{fmtDate(o.created_at)}</td>
+            </tr>
+          ))}
+          {(orders.data?.data ?? []).length === 0 && (
+            <tr>
+              <td colSpan={7} className="muted">
+                Belum ada pesanan.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </Panel>
+  );
+}
