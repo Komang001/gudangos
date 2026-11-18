@@ -141,6 +141,39 @@ node tools/dbeaver/install-dbeaver-connection.mjs            # pasang + backup o
 
 Script itu hanya **menambah** satu entri, membuat backup `data-sources.json` lebih dulu, dan menolak jalan bila DBeaver sedang terbuka. Query siap pakai (stok per bin, ledger, isi wave, uji integritas, produktivitas) ada di `tools/dbeaver/gudangos-queries.sql`.
 
+## Cycle count & penyesuaian stok (yang sudah jalan)
+
+```
+POST /cycle-counts            buat dokumen + snapshot stok sistem (per zona / bin / barang)
+GET  /cycle-counts/:id        operator: blind count (system_qty & variance = null)
+                              penyetuju: melihat system_qty + variance
+POST /cycle-counts/:id/count  catat hitung per baris
+POST /cycle-counts/:id/lines  tambah baris temuan (barang ada fisik, tidak ada di sistem)
+POST /cycle-counts/:id/close  tolak bila belum lengkap -> bentuk adjustment PENDING
+POST /adjustments/:id/approve posting ledger ADJUST (penyetuju WAJIB beda orang dari pengaju)
+POST /adjustments/:id/reject  tolak dengan alasan
+```
+
+Aturan yang ditegakkan server, bukan sekadar konvensi:
+
+- **Blind count** — `system_qty` dan `variance` hanya dikirim ke pemegang izin `count.approve`. Operator lapangan tidak bisa "menghitung" dengan cara melihat angka sistem.
+- **Segregation of duties** — pengaju penyesuaian tidak boleh menyetujui pengajuannya sendiri (`403 same_user_approval`). Karena itu ada tiga akun demo.
+- **Snapshot, bukan hitung ulang** — variance dihitung terhadap stok saat dokumen dibuat, sehingga stok yang bergerak selama penghitungan tidak merusak hasil.
+- **Bentrok reservasi** — koreksi yang akan membuat stok lebih kecil dari jumlah yang sudah dijanjikan ke order aktif ditolak (`409 reserved_conflict`), bukan dipaksa.
+- **Semua koreksi berjejak** — ledger `ADJUST` + `audit_log` + `event outbox`.
+
+Akun demo (`node scripts/seed-demo-users.mjs`):
+
+| Akun | Password | Peran | Boleh |
+|---|---|---|---|
+| `admin@gudangos.local` | `Admin#12345` | ADMIN | semua, termasuk approve |
+| `supervisor@gudangos.local` | `Super#12345` | SUPERVISOR | hitung + approve |
+| `picker@gudangos.local` | `Picker#12345` | RECEIVER, PICKER | hitung + ajukan, **tidak** approve |
+
+```bash
+cd apps/api && node scripts/smoke-counting.mjs   # uji 14 langkah termasuk penolakan 403/409
+```
+
 ## Alur outbound (yang sudah jalan)
 
 ```

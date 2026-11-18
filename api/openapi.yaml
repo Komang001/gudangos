@@ -16,6 +16,7 @@ tags:
   - name: inventory
   - name: inbound
   - name: outbound
+  - name: counting
   - name: tasking
 security:
   - bearerAuth: []
@@ -574,6 +575,196 @@ paths:
       responses:
         '200':
           description: OK
+  /api/v1/cycle-counts:
+    get:
+      tags: [counting]
+      summary: Daftar dokumen penghitungan fisik
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [OPEN, IN_PROGRESS, CLOSED, CANCELLED] }
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [counting]
+      summary: Buat dokumen hitung + snapshot stok sistem
+      description: |
+        Snapshot diambil saat dokumen dibuat, sehingga variance dihitung terhadap kondisi awal
+        penghitungan. Cakupan dapat dibatasi per zona, daftar bin, atau satu barang.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, type]
+              properties:
+                site_id: { type: string, format: uuid }
+                type: { type: string, enum: [FULL, ZONE, BIN, ABC, SPOT] }
+                zone_id: { type: string, format: uuid }
+                location_ids:
+                  type: array
+                  items: { type: string, format: uuid }
+                item_id: { type: string, format: uuid }
+                scheduled_date: { type: string, format: date }
+                notes: { type: string }
+      responses:
+        '201':
+          description: Dokumen dibuat (status OPEN)
+  /api/v1/cycle-counts/{id}:
+    get:
+      tags: [counting]
+      summary: Detail hitung — blind count untuk operator
+      description: |
+        Bila pengguna tidak punya izin `count.approve`, `system_qty` dan `variance` dikembalikan null
+        (blind count). Hanya penyetuju yang melihat angka sistem.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200': { description: OK }
+  /api/v1/cycle-counts/{id}/count:
+    post:
+      tags: [counting]
+      summary: Catat hasil hitung satu baris
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line_id, counted_qty]
+              properties:
+                line_id: { type: string, format: uuid }
+                counted_qty: { type: number, minimum: 0 }
+      responses:
+        '200': { description: Tercatat }
+        '409': { description: Dokumen sudah ditutup }
+  /api/v1/cycle-counts/{id}/lines:
+    post:
+      tags: [counting]
+      summary: Tambah baris temuan (barang ada fisik, tidak ada di sistem)
+      description: Membuat baris dengan `system_qty = 0`, sehingga seluruh qty terhitung menjadi selisih positif.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item_id, location_id, counted_qty]
+              properties:
+                item_id: { type: string, format: uuid }
+                location_id: { type: string, format: uuid }
+                lot_id: { type: string, format: uuid }
+                serial_id: { type: string, format: uuid }
+                counted_qty: { type: number, minimum: 0 }
+      responses:
+        '201': { description: Baris temuan dibuat }
+  /api/v1/cycle-counts/{id}/close:
+    post:
+      tags: [counting]
+      summary: Tutup dokumen hitung dan bentuk penyesuaian PENDING
+      description: |
+        Menolak bila masih ada baris belum dihitung. Setiap baris dengan selisih menjadi baris
+        dokumen penyesuaian berstatus PENDING yang wajib disetujui orang lain sebelum stok berubah.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Dokumen ditutup
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count_no: { type: string }
+                  status: { type: string, example: CLOSED }
+                  variance_lines: { type: integer }
+                  adjustment_id: { type: string, format: uuid, nullable: true }
+                  adjustment_no: { type: string, nullable: true }
+                  total_qty_delta: { type: number }
+        '409': { description: Masih ada baris belum dihitung }
+  /api/v1/adjustments:
+    get:
+      tags: [counting]
+      summary: Daftar penyesuaian stok
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [PENDING, POSTED, REJECTED] }
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [counting]
+      summary: Ajukan penyesuaian manual (di luar cycle count)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, reason_code, lines]
+              properties:
+                site_id: { type: string, format: uuid }
+                reason_code: { type: string, example: DAMAGED_IN_STORAGE }
+                note: { type: string }
+                lines:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [location_id, item_id, qty_delta]
+                    properties:
+                      location_id: { type: string, format: uuid }
+                      item_id: { type: string, format: uuid }
+                      lot_id: { type: string, format: uuid }
+                      serial_id: { type: string, format: uuid }
+                      quality: { type: string, enum: [GOOD, HOLD, QUARANTINE, DAMAGED, SCRAP] }
+                      qty_delta: { type: number, description: Positif menambah, negatif mengurangi; tidak boleh 0 }
+                      note: { type: string }
+      responses:
+        '201': { description: Pengajuan dibuat, status PENDING }
+  /api/v1/adjustments/{id}:
+    get:
+      tags: [counting]
+      summary: Detail penyesuaian
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200': { description: OK }
+  /api/v1/adjustments/{id}/approve:
+    post:
+      tags: [counting]
+      summary: Setujui dan posting penyesuaian
+      description: |
+        Wajib penyetuju berbeda dari pengaju (segregation of duties) — pelanggaran mengembalikan 403
+        `same_user_approval`. Baris yang akan membuat stok lebih kecil dari jumlah yang sudah
+        direservasi order aktif ditolak seluruhnya dengan 409 `reserved_conflict`.
+        Posting menulis ledger `ADJUST`, mengubah saldo, dan menerbitkan event outbox.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200': { description: Posted }
+        '403': { description: Pengaju dan penyetuju sama }
+        '409': { description: Status tidak valid atau bentrok reservasi }
+  /api/v1/adjustments/{id}/reject:
+    post:
+      tags: [counting]
+      summary: Tolak penyesuaian
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200': { description: Ditolak }
 components:
   securitySchemes:
     bearerAuth:
