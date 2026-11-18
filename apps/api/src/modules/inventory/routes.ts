@@ -11,15 +11,21 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const query = req.query as { item_id?: string; site_id?: string };
       const rows = await q(
         `select i.id::text as item_id, i.sku, i.name, i.tracking_mode, i.base_uom,
-                coalesce(sum(v.qty_available), 0)::numeric(18,4) as qty_available,
-                coalesce(sum(v.qty), 0)::numeric(18,4) as qty_on_hand,
-                count(distinct v.location_id) as bin_count
+                coalesce((select sum(b.qty - b.qty_reserved) from inventory_balance b
+                           where b.item_id = i.id and b.quality = 'GOOD'
+                             and ($2::uuid is null or b.site_id = $2::uuid)), 0)::numeric(18,4) as qty_available,
+                coalesce((select sum(b.qty) from inventory_balance b
+                           where b.item_id = i.id
+                             and ($2::uuid is null or b.site_id = $2::uuid)), 0)::numeric(18,4) as qty_on_hand,
+                coalesce((select sum(b.qty_reserved) from inventory_balance b
+                           where b.item_id = i.id
+                             and ($2::uuid is null or b.site_id = $2::uuid)), 0)::numeric(18,4) as qty_reserved,
+                coalesce((select count(distinct b.location_id) from inventory_balance b
+                           where b.item_id = i.id and b.qty > 0
+                             and ($2::uuid is null or b.site_id = $2::uuid)), 0) as bin_count
            from item i
-           left join v_inventory_available v on v.item_id = i.id
-                and ($2::uuid is null or v.site_id = $2::uuid)
           where i.tenant_id = $1
             and ($3::uuid is null or i.id = $3::uuid)
-          group by i.id, i.sku, i.name, i.tracking_mode, i.base_uom
           order by i.sku`,
         [ctx.tid, query.site_id ?? null, query.item_id ?? null],
       );

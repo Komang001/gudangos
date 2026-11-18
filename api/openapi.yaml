@@ -15,6 +15,7 @@ tags:
   - name: master
   - name: inventory
   - name: inbound
+  - name: outbound
   - name: tasking
 security:
   - bearerAuth: []
@@ -394,6 +395,185 @@ paths:
           description: Tugas dipegang operator lain
         '409':
           description: Status tidak valid atau data serial tidak sesuai
+  /api/v1/orders:
+    get:
+      tags: [outbound]
+      summary: Daftar order keluar
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [DRAFT, OPEN, IN_PROGRESS, PARTIAL, CLOSED, CANCELLED]
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 200 }
+      responses:
+        '200':
+          description: OK
+    post:
+      tags: [outbound]
+      summary: Buat order keluar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, lines]
+              properties:
+                site_id: { type: string, format: uuid }
+                order_no: { type: string, description: Opsional; jika kosong dibuat otomatis }
+                customer_id: { type: string, format: uuid }
+                channel: { type: string, example: B2B }
+                priority: { type: integer, description: 'Angka kecil = diprioritaskan', example: 10 }
+                carrier_id: { type: string, format: uuid }
+                requested_ship_date: { type: string, format: date }
+                lines:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [item_id, qty, uom_code]
+                    properties:
+                      item_id: { type: string, format: uuid }
+                      qty: { type: number, exclusiveMinimum: 0 }
+                      uom_code: { type: string }
+      responses:
+        '201':
+          description: Order dibuat dengan status OPEN
+  /api/v1/orders/{id}:
+    get:
+      tags: [outbound]
+      summary: Detail order beserta baris dan alokasinya
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: OK
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/orders/{id}/allocate:
+    post:
+      tags: [outbound]
+      summary: Jalankan mesin alokasi (FEFO + rute terdekat)
+      description: |
+        Mengambil stok GOOD yang tersedia sesuai `allocation_policy`:
+        expiry terdekat -> bin dengan pick_order terkecil -> qty terbesar.
+        Stok yang dialokasikan menaikkan `qty_reserved`, dan unit serial berubah status menjadi ALLOCATED.
+        Bila stok kurang, order menjadi PARTIAL dan kekurangan dilaporkan per baris.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Ringkasan alokasi per baris
+        '409':
+          description: Status order tidak memungkinkan alokasi
+  /api/v1/orders/{id}/cancel:
+    post:
+      tags: [outbound]
+      summary: Batalkan order dan lepaskan seluruh reservasi
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Order dibatalkan
+        '409':
+          description: Order sudah dikirim
+  /api/v1/waves:
+    get:
+      tags: [outbound]
+      summary: Daftar wave picking
+      responses:
+        '200':
+          description: OK
+    post:
+      tags: [outbound]
+      summary: Bentuk wave picking dari order teralokasi
+      description: |
+        Membuat satu task PICK per baris alokasi dengan `seq` mengikuti rute bin,
+        sehingga operator memetik dalam urutan perjalanan terpendek.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id]
+              properties:
+                site_id: { type: string, format: uuid }
+                order_ids:
+                  type: array
+                  items: { type: string, format: uuid }
+                carrier_id: { type: string, format: uuid }
+                strategy:
+                  type: string
+                  enum: [ZONE, CARRIER, ORDER]
+      responses:
+        '201':
+          description: Wave dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  wave_id: { type: string, format: uuid }
+                  wave_no: { type: string, example: WAV-2026-000001 }
+                  order_count: { type: integer }
+                  task_count: { type: integer }
+        '409':
+          description: Tidak ada order teralokasi
+  /api/v1/waves/{id}:
+    get:
+      tags: [outbound]
+      summary: Detail wave dan rute picking
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: OK
+  /api/v1/shipments:
+    get:
+      tags: [outbound]
+      summary: Daftar pengiriman
+      responses:
+        '200':
+          description: OK
+    post:
+      tags: [outbound]
+      summary: Buat pengiriman (barang keluar gudang)
+      description: |
+        Memvalidasi bahwa seluruh qty order sudah dipicking, lalu menulis ledger SHIP
+        dari lokasi staging, menutup order, dan menandai unit serial sebagai SHIPPED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, order_ids]
+              properties:
+                site_id: { type: string, format: uuid }
+                order_ids:
+                  type: array
+                  minItems: 1
+                  items: { type: string, format: uuid }
+                carrier_id: { type: string, format: uuid }
+                tracking_no: { type: string }
+      responses:
+        '201':
+          description: Pengiriman dibuat
+        '409':
+          description: Belum dipicking, sudah dikirim, atau tidak ada barang siap kirim
+  /api/v1/shipments/{id}:
+    get:
+      tags: [outbound]
+      summary: Detail pengiriman dan isinya
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: OK
 components:
   securitySchemes:
     bearerAuth:

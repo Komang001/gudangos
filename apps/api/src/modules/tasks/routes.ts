@@ -87,9 +87,10 @@ export async function taskRoutes(app: FastifyInstance) {
           id: string; task_type: string; status: string; site_id: string; item_id: string | null;
           from_location_id: string | null; to_location_id: string | null; qty: string | null;
           uom_code: string | null; lot_id: string | null; serial_id: string | null; assignee_id: string | null;
+          ref_type: string | null; ref_id: string | null;
         }>(
           `select id::text, task_type::text, status::text, site_id, item_id, from_location_id, to_location_id,
-                  qty, uom_code, lot_id, serial_id, assignee_id::text
+                  qty, uom_code, lot_id, serial_id, assignee_id::text, ref_type, ref_id::text
              from task where id = $1 and tenant_id = $2 for update`,
           [id, ctx.tid],
         );
@@ -166,6 +167,55 @@ export async function taskRoutes(app: FastifyInstance) {
               clientTxnId: body.client_txn_id ? `${body.client_txn_id}:in` : null,
               note: 'Masuk bin tujuan',
             });
+          }
+        }
+
+        if (task.task_type === 'PICK') {
+          if (!task.from_location_id || !toLocation || !task.item_id || !task.qty || !task.uom_code) {
+            throw new HttpError(409, 'Data tugas picking tidak lengkap', 'invalid_task');
+          }
+          const qty = Number(task.qty);
+
+          // Reservasi dilepas bersamaan dengan barang keluar dari bin, agar qty_reserved tidak menggantung.
+          await c.query(
+            `update inventory_balance set qty_reserved = greatest(0, qty_reserved - $1)
+              where site_id = $2 and location_id = $3 and item_id = $4
+                and coalesce(lot_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+                and coalesce(serial_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce($6::uuid, '00000000-0000-0000-0000-000000000000'::uuid)`,
+            [qty, task.site_id, task.from_location_id, task.item_id, task.lot_id, task.serial_id],
+          );
+          await postMovement(c, {
+            tenantId: ctx.tid, siteId: task.site_id, itemId: task.item_id, locationId: task.from_location_id,
+            lotId: task.lot_id, serialId: task.serial_id, movementType: 'PICK', qtyDelta: -qty,
+            uomCode: task.uom_code, refType: 'TASK', refId: id, userId: ctx.sub,
+            clientTxnId: body.client_txn_id ? `${body.client_txn_id}:out` : null,
+            note: 'Diambil dari bin',
+          });
+          await postMovement(c, {
+            tenantId: ctx.tid, siteId: task.site_id, itemId: task.item_id, locationId: toLocation,
+            lotId: task.lot_id, serialId: task.serial_id, movementType: 'PICK', qtyDelta: qty,
+            uomCode: task.uom_code, refType: 'TASK', refId: id, userId: ctx.sub,
+            clientTxnId: body.client_txn_id ? `${body.client_txn_id}:in` : null,
+            note: 'Tiba di area packing',
+          });
+
+          if (task.serial_id) {
+            await c.query(`update serial set status = 'PICKED', current_location_id = $1 where id = $2`, [
+              toLocation, task.serial_id,
+            ]);
+          }
+          if (task.ref_type === 'ALLOCATION' && task.ref_id) {
+            const alloc = await c.query<{ order_line_id: string }>(
+              `update allocation set status = 'PICKED' where id = $1 and status = 'ALLOCATED'
+               returning order_line_id::text`,
+              [task.ref_id],
+            );
+            if (!alloc.rows[0]) {
+              throw new HttpError(409, 'Alokasi sudah dipicking atau dibatalkan', 'invalid_state');
+            }
+            await c.query(`update order_line set qty_picked = qty_picked + $1 where id = $2`, [
+              qty, alloc.rows[0].order_line_id,
+            ]);
           }
         }
 

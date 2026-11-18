@@ -70,7 +70,15 @@ cd apps/api && node scripts/smoke-flow.mjs
 | POST | `/api/v1/receipts/:id/confirm` | posting stok + task putaway otomatis |
 | GET | `/api/v1/tasks` | antrean kerja operator |
 | POST | `/api/v1/tasks/:id/claim` | ambil tugas (anti-rebutan) |
-| POST | `/api/v1/tasks/:id/complete` | selesaikan tugas + pindah stok |
+| POST | `/api/v1/tasks/:id/complete` | selesaikan tugas + pindah stok (PUTAWAY / PICK) |
+| GET/POST | `/api/v1/orders` | order keluar |
+| GET | `/api/v1/orders/:id` | detail order + alokasi |
+| POST | `/api/v1/orders/:id/allocate` | alokasi FEFO + rute terdekat |
+| POST | `/api/v1/orders/:id/cancel` | batalkan order & lepas reservasi |
+| GET/POST | `/api/v1/waves` | wave picking (rute + task PICK) |
+| GET | `/api/v1/waves/:id` | detail wave & urutan picking |
+| GET/POST | `/api/v1/shipments` | pengiriman (barang keluar gudang) |
+| GET | `/api/v1/shipments/:id` | isi pengiriman |
 
 Autentikasi: header `Authorization: Bearer <token>`. Otorisasi berbasis **permission**, bukan nama role.
 
@@ -78,11 +86,30 @@ Autentikasi: header `Authorization: Bearer <token>`. Otorisasi berbasis **permis
 
 ## Yang sudah terbukti (bukan klaim)
 
-- 45 tabel + enum + index + trigger dibuat bersih oleh migrasi.
-- Constraint berjalan: saldo ganda per slot ditolak, `qty_reserved <= qty` ditolak, `client_txn_id` ganda ditolak.
+- 46 tabel + enum + index + trigger dibuat bersih oleh 3 migrasi.
+- Constraint berjalan: saldo ganda per slot ditolak, `qty_reserved <= qty` ditolak, `client_txn_id` ganda ditolak, satu serial tidak bisa dialokasikan dua kali.
 - `audit_log` dan `stock_ledger` menolak UPDATE/DELETE (append-only).
-- Alur nyata: penerimaan 2 unit laptop (serial) + 50 bearing → putaway otomatis ke dua zona berbeda sesuai `putaway_policy` → task diselesaikan → stok, posisi serial, dan 9 baris ledger konsisten.
-- Pengiriman ulang task yang sudah selesai ditolak (`409 invalid_state`) dan stok tidak bertambah.
+- Inbound: penerimaan 2 unit laptop (serial) + 50 bearing → putaway otomatis ke dua zona berbeda sesuai `putaway_policy` → task diselesaikan → stok, posisi serial, dan ledger konsisten.
+- Outbound: 2 order (serial + non-serial) → alokasi FEFO → wave 4 task dengan urutan rute → picking → pengiriman → stok nol, serial `SHIPPED`, 2 order `CLOSED`, `qty_reserved` kembali 0.
+- Pengiriman ulang order yang sudah `CLOSED` ditolak (`409 invalid_state`) dan stok tidak bertambah.
+
+## Alur outbound (yang sudah jalan)
+
+```
+Order (OPEN)
+  -> POST /orders/:id/allocate   alokasi per slot: expiry terdekat, bin terdekat (pick_order), qty terbesar
+                                 qty_reserved naik, serial -> ALLOCATED, order -> IN_PROGRESS/PARTIAL
+  -> POST /waves                 satu task PICK per alokasi, seq = urutan rute, staging = STG-01
+  -> POST /tasks/:id/claim       operator mengambil tugas
+  -> POST /tasks/:id/complete    PICK: stok keluar bin, masuk staging, reservasi dilepas,
+                                 serial -> PICKED, alokasi -> PICKED, order_line.qty_picked naik
+  -> POST /shipments             validasi picked = ordered, ledger SHIP dari staging,
+                                 serial -> SHIPPED, order -> CLOSED, event outbox terbit
+```
+
+```bash
+cd apps/api && node scripts/smoke-outbound.mjs   # uji alur di atas end-to-end
+```
 
 ---
 

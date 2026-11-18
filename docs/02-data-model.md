@@ -93,3 +93,7 @@ Artinya item non-tracked punya satu baris per bin; item serial punya satu baris 
 5. Alokasi tidak boleh melebihi `qty_available`, dan satu `serial_id` hanya boleh punya satu alokasi aktif.
 6. Adjustment yang diposting wajib punya `approved_by` berbeda dari `requested_by`.
 7. Semua operasi yang mengubah stok wajib membawa `tenant_id`, `site_id`, `user_id`, dan (bila dari lapangan) `device_id` + `client_txn_id`.
+8. Reservasi (`qty_reserved`) hanya boleh naik saat alokasi dan wajib turun saat picking; setelah seluruh order dikirim, total `qty_reserved` harus kembali 0.
+9. `allocation.location_id` menyimpan bin asal saat dialokasikan. Setelah picking, barang fisik ada di lokasi staging — pengiriman **wajib** memakai lokasi staging (`getStagingLocation`), bukan `allocation.location_id`, kalau tidak stok akan dipotong dari bin yang sudah kosong.
+10. Satu unit serial hanya boleh punya satu alokasi aktif (dijaga partial unique index `ux_allocation_active_serial`), sehingga status unit selalu bisa dipertanggungjawabkan: IN_STOCK → ALLOCATED → PICKED → SHIPPED.
+11. `stock_ledger` harus selalu balance dengan `inventory_balance`: untuk setiap item, `sum(balance.qty)` = `sum(ledger.qty_delta)`. Jalankan query ini sebagai uji integritas harian.

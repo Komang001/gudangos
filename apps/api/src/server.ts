@@ -6,6 +6,8 @@ import { inventoryRoutes } from './modules/inventory/routes.ts';
 import { receiptRoutes } from './modules/receipts/routes.ts';
 import { taskRoutes } from './modules/tasks/routes.ts';
 import { siteRoutes } from './modules/sites/routes.ts';
+import { orderRoutes } from './modules/orders/routes.ts';
+import { waveRoutes, shipmentRoutes } from './modules/waves/routes.ts';
 
 const app = Fastify({
   logger: { level: process.env.LOG_LEVEL ?? 'info' },
@@ -38,6 +40,9 @@ app.register(inventoryRoutes);
 app.register(receiptRoutes);
 app.register(taskRoutes);
 app.register(siteRoutes);
+app.register(orderRoutes);
+app.register(waveRoutes);
+app.register(shipmentRoutes);
 
 app.setNotFoundHandler((req, reply) =>
   reply.status(404).send({ error: { code: 'not_found', message: `Rute ${req.method} ${req.url} tidak ada` } }),
