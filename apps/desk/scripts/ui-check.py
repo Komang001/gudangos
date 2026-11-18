@@ -42,7 +42,7 @@ with sync_playwright() as p:
     print("kartu KPI:", page.locator(".kpi").count())
     print("tabel mutasi ada:", "Mutasi stok terakhir" in body)
 
-    pages = ["Stok & lokasi", "Tugas & wave", "Persetujuan", "Isi ulang", "Kedaluwarsa", "Slotting ABC", "Pesanan"]
+    pages = ["Stok & lokasi", "Tugas & wave", "Persetujuan", "Isi ulang", "Kedaluwarsa", "Slotting ABC", "Pesanan", "Akses & peran"]
     for i, name in enumerate(pages, start=3):
         page.click(f"text={name}")
         page.wait_for_timeout(1200)

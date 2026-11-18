@@ -92,8 +92,9 @@ export async function taskRoutes(app: FastifyInstance) {
         `update task
             set status = 'ASSIGNED', assignee_id = $2, assigned_at = now(), started_at = now()
           where id = $1 and tenant_id = $3 and status = 'OPEN'
+            and (coalesce(array_length($4::uuid[], 1), 0) = 0 or site_id = any($4::uuid[]))
           returning id::text, status::text, assignee_id::text`,
-        [id, ctx.sub, ctx.tid],
+        [id, ctx.sub, ctx.tid, ctx.siteIds],
       );
       if (!updated[0]) {
         const current = await q<{ status: string; assignee_id: string | null }>(

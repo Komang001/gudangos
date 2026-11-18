@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { nextDocNumber, q, q1, tx } from '../../db.ts';
-import { authenticate, HttpError, requirePerm, sendError } from '../../http.ts';
+import { authenticate, HttpError, requirePerm, sendError, assertSiteAccess } from '../../http.ts';
 import { pickPutawayTarget, postMovement } from '../inventory/service.ts';
 
 const lineSchema = z.object({

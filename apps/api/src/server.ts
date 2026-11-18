@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
 import { pool } from './db.ts';
+import { authenticate, assertSiteAccess } from './http.ts';
 import { identityRoutes } from './modules/identity/routes.ts';
 import { itemRoutes } from './modules/items/routes.ts';
 import { inventoryRoutes } from './modules/inventory/routes.ts';
@@ -11,6 +12,7 @@ import { waveRoutes, shipmentRoutes } from './modules/waves/routes.ts';
 import { countingRoutes } from './modules/counting/routes.ts';
 import { syncRoutes } from './modules/sync/routes.ts';
 import { efficiencyRoutes } from './modules/efficiency/routes.ts';
+import { rbacRoutes } from './modules/rbac/routes.ts';
 import { staticRoutes } from './static.ts';
 
 const app = Fastify({
@@ -38,6 +40,22 @@ app.get('/health', async () => {
   };
 });
 
+// Cakupan per gudang: setiap request yang menyebut site_id (query atau body) diperiksa
+// terhadap role pengguna. Pengguna dengan role global (site_id null) tetap boleh semua site.
+app.addHook('preHandler', async (req) => {
+  if (!req.headers.authorization) return;
+  let ctx;
+  try {
+    ctx = await authenticate(req);
+  } catch {
+    return; // token tidak sah: biarkan route mengembalikan 401
+  }
+  const body = (req.body ?? {}) as { site_id?: string };
+  const query = (req.query ?? {}) as { site_id?: string };
+  const siteId = body.site_id ?? query.site_id;
+  if (siteId) assertSiteAccess(ctx, siteId);
+});
+
 app.register(identityRoutes);
 app.register(itemRoutes);
 app.register(inventoryRoutes);
@@ -50,6 +68,7 @@ app.register(shipmentRoutes);
 app.register(countingRoutes);
 app.register(syncRoutes);
 app.register(efficiencyRoutes);
+app.register(rbacRoutes);
 
 // PWA operator: dilayani dari origin yang sama supaya tidak ada masalah CORS/preflight di lapangan.
 app.register(staticRoutes);
@@ -59,8 +78,11 @@ app.setNotFoundHandler((req, reply) =>
 );
 
 app.setErrorHandler((err, _req, reply) => {
-  const status = (err as { statusCode?: number }).statusCode ?? 500;
-  reply.status(status).send({ error: { code: 'unhandled', message: err.message } });
+  const e = err as { status?: number; statusCode?: number; code?: string; message?: string; details?: unknown };
+  const status = e.status ?? e.statusCode ?? 500;
+  // HttpError membawa kode sendiri (forbidden, site_forbidden, ...); jangan ditelan jadi 'unhandled'.
+  const code = e.status || e.statusCode ? (e.code ?? 'error') : 'unhandled';
+  reply.status(status).send({ error: { code, message: e.message ?? 'Kesalahan server', details: e.details } });
 });
 
 const port = Number(process.env.PORT ?? 8080);

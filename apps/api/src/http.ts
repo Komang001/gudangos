@@ -9,11 +9,13 @@ export type AuthCtx = TokenPayload & {
 
 export class HttpError extends Error {
   status: number;
+  statusCode: number;
   code: string;
   details?: unknown;
   constructor(status: number, message: string, code = 'error', details?: unknown) {
     super(message);
     this.status = status;
+    this.statusCode = status; // dipakai error handler global Fastify
     this.code = code;
     this.details = details;
   }
@@ -38,6 +40,10 @@ export async function permissionsFor(userId: string) {
 }
 
 export async function authenticate(req: FastifyRequest): Promise<AuthCtx> {
+  // Hook global sudah menyelesaikan autentikasi untuk request ini; jangan query ulang.
+  const cached = (req as FastifyRequest & { authCtx?: AuthCtx }).authCtx;
+  if (cached) return cached;
+
   const header = req.headers.authorization ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) throw new HttpError(401, 'Token tidak ada', 'unauthorized');
@@ -49,7 +55,9 @@ export async function authenticate(req: FastifyRequest): Promise<AuthCtx> {
     throw new HttpError(401, (err as Error).message, 'unauthorized');
   }
   const { permissions, siteIds } = await permissionsFor(payload.sub);
-  return { ...payload, permissions, siteIds };
+  const ctx: AuthCtx = { ...payload, permissions, siteIds };
+  (req as FastifyRequest & { authCtx?: AuthCtx }).authCtx = ctx;
+  return ctx;
 }
 
 export function requirePerm(ctx: AuthCtx, permission: string): void {
@@ -58,7 +66,36 @@ export function requirePerm(ctx: AuthCtx, permission: string): void {
   }
 }
 
+/**
+ * Cakupan per gudang.
+ * Pengguna dengan role global (user_role.site_id = null) boleh semua site;
+ * pengguna yang di-scope hanya boleh site yang tercantum di user_role.
+ */
+export function assertSiteAccess(ctx: AuthCtx, siteId: string | null | undefined): void {
+  if (!siteId) return;
+  if (ctx.siteIds.length === 0) return; // peran global
+  if (!ctx.siteIds.includes(siteId)) {
+    throw new HttpError(403, 'Tidak punya akses ke gudang ini', 'site_forbidden', {
+      allowed_sites: ctx.siteIds,
+    });
+  }
+}
+
 export function sendError(reply: FastifyReply, err: unknown) {
+  // Kesalahan validasi input bukan kesalahan server: jangan pernah jadi 500.
+  if (err && typeof err === 'object' && (err as { name?: string }).name === 'ZodError') {
+    const issues = (err as { issues?: { path: (string | number)[]; message: string }[] }).issues ?? [];
+    return reply.status(400).send({
+      error: {
+        code: 'invalid_body',
+        message: issues.length
+          ? issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')
+          : 'Data tidak valid',
+        details: issues,
+      },
+    });
+  }
+
   const e = err as { status?: number; code?: string; message?: string; details?: unknown };
   const status = e.status ?? 500;
   if (status >= 500) reply.request.log.error(err);

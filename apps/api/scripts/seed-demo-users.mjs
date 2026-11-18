@@ -22,6 +22,7 @@ function hashPassword(pw) {
 }
 
 const users = [
+  { email: 'admin@gudangos.local', name: 'Administrator', password: 'Admin#12345', roles: ['ADMIN'] },
   { email: 'supervisor@gudangos.local', name: 'Supervisor Gudang', password: 'Super#12345', roles: ['SUPERVISOR'] },
   { email: 'picker@gudangos.local', name: 'Operator Picking', password: 'Picker#12345', roles: ['RECEIVER', 'PICKER'] },
 ];

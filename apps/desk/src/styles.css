@@ -215,3 +215,33 @@ body {
   .grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid--2 { grid-template-columns: 1fr; }
 }
+
+/* ---------- matriks akses (RBAC) ---------- */
+.who__scope { font-size: 11px; color: #64748b; margin-top: 2px; }
+.note {
+  background: #fef9c3; color: #713f12; border-radius: 9px; padding: 9px 12px; font-size: 12px; margin-bottom: 10px;
+}
+.matrix-wrap { overflow: auto; max-height: 62vh; border: 1px solid var(--line); border-radius: 10px; }
+.table--matrix th, .table--matrix td { border-bottom: 1px solid #eef2f6; }
+.table--matrix thead th {
+  position: sticky; top: 0; background: #f8fafc; z-index: 2; text-align: center; font-size: 11px;
+}
+.table--matrix .matrix__perm { position: sticky; left: 0; background: #fff; z-index: 1; min-width: 260px; }
+.table--matrix thead .matrix__perm { background: #f8fafc; z-index: 3; }
+.matrix__role { min-width: 110px; }
+.matrix__cell { text-align: center; }
+.matrix__cell input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+.matrix__group td {
+  background: #eef2f6; font-size: 11px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--muted); padding: 5px 10px;
+}
+.chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.chips--wrap { margin: 8px 0; }
+.chip { background: #115e59; color: #ccfbf1; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 700; }
+.toggle {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line);
+  border-radius: 8px; padding: 5px 9px; font-size: 12px; cursor: pointer; background: #fff;
+}
+.toggle input { accent-color: var(--accent); }
+.editor { border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.editor__title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }

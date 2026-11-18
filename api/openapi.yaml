@@ -19,6 +19,7 @@ tags:
   - name: counting
   - name: sync
   - name: efficiency
+  - name: rbac
   - name: tasking
 security:
   - bearerAuth: []
@@ -950,6 +951,153 @@ paths:
           schema: { type: integer, default: 30 }
       responses:
         '200': { description: OK }
+  /api/v1/rbac/me:
+    get:
+      tags: [rbac]
+      summary: Izin efektif pengguna yang sedang login
+      description: |
+        Dibaca lewat fungsi database fn_user_permissions dan fn_user_sites,
+        jadi daftar izin di UI selalu sama dengan isi tabel role_permission.
+      responses:
+        '200':
+          description: Izin, peran, dan batas gudang pengguna
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  permissions: { type: array, items: { type: string } }
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        role_code: { type: string }
+                        site_id: { type: string, nullable: true }
+                  sites:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        site_id: { type: string }
+                        code: { type: string }
+                        name: { type: string }
+                  global_scope: { type: boolean, description: true bila peran tidak dibatasi site }
+  /api/v1/rbac/permissions:
+    get:
+      tags: [rbac]
+      summary: Daftar izin dikelompokkan per modul
+      description: Butuh izin rbac.read.
+      responses:
+        '200': { description: '{ total, modules }' }
+  /api/v1/rbac/roles:
+    get:
+      tags: [rbac]
+      summary: Role beserta izin dan jumlah pengguna
+      description: Butuh izin rbac.read.
+      responses:
+        '200': { description: Daftar role }
+    post:
+      tags: [rbac]
+      summary: Buat role baru
+      description: Butuh izin user.manage. Kode harus unik per tenant (409 bila duplikat).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code: { type: string, pattern: '^[A-Z0-9_]+$' }
+                name: { type: string }
+                description: { type: string }
+                permissions:
+                  type: array
+                  items: { type: string }
+      responses:
+        '201': { description: Role dibuat }
+        '400': { description: Izin tidak dikenal atau body tidak valid }
+        '409': { description: Kode role sudah dipakai }
+  /api/v1/rbac/roles/{id}:
+    put:
+      tags: [rbac]
+      summary: Ubah nama/deskripsi dan ganti seluruh izin role
+      description: Butuh izin user.manage. Role ADMIN dilindungi (409).
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string }
+                permissions:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200': { description: Tersimpan }
+        '409': { description: Role dilindungi }
+    delete:
+      tags: [rbac]
+      summary: Hapus role
+      description: Butuh izin user.manage. Role sistem atau yang masih dipakai akan ditolak (409).
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Terhapus }
+        '409': { description: Role sistem / masih dipakai pengguna }
+  /api/v1/rbac/matrix:
+    get:
+      tags: [rbac]
+      summary: Matriks role x permission
+      description: Dibaca dari view v_rbac_matrix (bukan dari memori aplikasi).
+      responses:
+        '200': { description: '{ roles, permissions, granted }' }
+  /api/v1/rbac/users:
+    get:
+      tags: [rbac]
+      summary: Pengguna beserta role dan batas gudangnya
+      responses:
+        '200': { description: Daftar pengguna }
+  /api/v1/rbac/users/{id}/roles:
+    put:
+      tags: [rbac]
+      summary: Ganti seluruh penugasan role seorang pengguna
+      description: |
+        Butuh izin user.manage. Admin tidak bisa mencabut user.manage dari akunnya
+        sendiri (409 self_lockout). site_id null berarti semua gudang.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assignments:
+                  type: array
+                  items:
+                    type: object
+                    required: [role_id]
+                    properties:
+                      role_id: { type: string, format: uuid }
+                      site_id: { type: string, format: uuid, nullable: true }
+      responses:
+        '200': { description: Tersimpan }
+        '409': { description: Akan mengunci akun sendiri }
 components:
   securitySchemes:
     bearerAuth:

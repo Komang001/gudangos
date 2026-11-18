@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { q, q1 } from '../../db.ts';
-import { authenticate, requirePerm, sendError } from '../../http.ts';
+import { authenticate, requirePerm, sendError, assertSiteAccess } from '../../http.ts';
 
 export async function inventoryRoutes(app: FastifyInstance) {
   /** Stok tersedia (sudah dikurangi reservasi), dikelompokkan per item. */
@@ -9,6 +9,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { item_id?: string; site_id?: string };
+      assertSiteAccess(ctx, query.site_id);
       const rows = await q(
         `select i.id::text as item_id, i.sku, i.name, i.tracking_mode, i.base_uom,
                 coalesce((select sum(b.qty - b.qty_reserved) from inventory_balance b
@@ -42,6 +43,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { item_id?: string; site_id?: string; limit?: string };
       const limit = Math.min(Number(query.limit ?? 100), 500);
+      assertSiteAccess(ctx, query.site_id);
       const rows = await q(
         `select v.item_id::text, v.qty, v.qty_reserved, v.qty_available, v.quality,
                 l.code as location_code, z.code as zone_code, lo.lot_no, lo.expiry_date,

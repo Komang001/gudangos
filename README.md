@@ -141,6 +141,78 @@ node tools/dbeaver/install-dbeaver-connection.mjs            # pasang + backup o
 
 Script itu hanya **menambah** satu entri, membuat backup `data-sources.json` lebih dulu, dan menolak jalan bila DBeaver sedang terbuka. Query siap pakai (stok per bin, ledger, isi wave, uji integritas, produktivitas) ada di `tools/dbeaver/gudangos-queries.sql`.
 
+## Keamanan akses (RBAC) — sumbernya database, bukan kode
+
+Hak akses tidak pernah ditulis sebagai `if (user.role === 'ADMIN')` di aplikasi. Semuanya ada di tabel:
+
+| Tabel / objek | Isi |
+|---|---|
+| `permission` | 19 izin, dikelompokkan per modul (`MASTER`, `INVENTORY`, `INBOUND`, `OUTBOUND`, `TASKING`, `COUNTING`, `REPORT`, `SETTINGS`, `ADMIN`) |
+| `role` | 5 role sistem (`ADMIN`, `SUPERVISOR`, `RECEIVER`, `PICKER`, `AUDITOR`) + role buatan sendiri; kolom `is_system` melindungi dari penghapusan |
+| `role_permission` | pemetaan role → izin (56 baris pada data demo) |
+| `user_role` | penugasan pengguna → role, dengan `site_id` opsional sebagai batas gudang |
+| `fn_user_permissions(uuid)` | fungsi SQL: semua izin efektif satu pengguna |
+| `fn_has_permission(uuid, text)` | fungsi SQL: cek satu izin |
+| `fn_user_sites(uuid)` | fungsi SQL: gudang yang boleh diakses (kosong = semua) |
+| `v_rbac_matrix` | view matriks role × permission (dipakai halaman Akses & peran) |
+| `v_user_effective_permissions` | view izin efektif per pengguna |
+| `v_role_summary` | view ringkasan jumlah izin & pengguna per role |
+
+Fungsi inilah yang dipakai `GET /api/v1/rbac/me`, jadi angka di layar tidak mungkin berbeda dari isi tabel.
+
+### Cek langsung dari psql
+
+```sql
+-- izin efektif satu pengguna
+select * from fn_user_permissions((select id from app_user where email = 'picker@gudangos.local'));
+
+-- boleh menyetujui penyesuaian?
+select fn_has_permission((select id from app_user where email='picker@gudangos.local'), 'inventory.adjust.approve');
+
+-- matriks role x izin
+select role_code, permission_module, permission_code, granted from v_rbac_matrix order by role_code, permission_module;
+
+-- ringkasan
+select * from v_role_summary order by code;
+```
+
+### Aturan yang ditegakkan server
+
+| Aturan | Perilaku |
+|---|---|
+| Setiap route memakai `requirePerm(ctx, '<izin>')` | 403 bila izin tidak ada, bahkan untuk admin bila izinnya belum diberikan |
+| Role `ADMIN` dilindungi | `PUT /rbac/roles/{id}` pada ADMIN → 409; role `is_system` tidak bisa dihapus → 409 |
+| Role yang masih dipakai tidak bisa dihapus | 409 `role_in_use` |
+| Admin tidak bisa mengunci dirinya sendiri | mencabut `user.manage` dari akun sendiri → 409 `self_lockout` |
+| Segregation of duties | pengaju penyesuaian tidak boleh menyetujui miliknya sendiri → 403 |
+| Batas per gudang | pengguna dengan `user_role.site_id` hanya boleh menyentuh site itu; request yang membawa `site_id` lain → 403 `site_forbidden` (dicek di hook global sebelum handler) |
+| Validasi body salah | 400 `invalid_body` (bukan 500) |
+
+### Endpoint pengelolaan
+
+| Method | Path | Izin |
+|---|---|---|
+| GET | `/api/v1/rbac/me` | login saja |
+| GET | `/api/v1/rbac/permissions`, `/roles`, `/matrix`, `/users` | `rbac.read` |
+| POST | `/api/v1/rbac/roles` | `user.manage` |
+| PUT / DELETE | `/api/v1/rbac/roles/{id}` | `user.manage` |
+| PUT | `/api/v1/rbac/users/{id}/roles` | `user.manage` |
+
+Setiap perubahan role dan penugasan pengguna ditulis ke `audit_log` (`rbac.role.create`, `rbac.role.update`, `rbac.role.delete`, `rbac.user.roles`).
+
+### Halaman "Akses & peran"
+
+Dashboard `/desk` → menu **Akses & peran**: matriks izin (baris = izin per modul, kolom = role). Mencentang langsung menulis ke `role_permission`. Supervisor (tanpa `user.manage`) hanya bisa melihat, dan role ADMIN tidak bisa diubah. Sidebar juga menampilkan peran + lingkup gudang pengguna yang sedang login.
+
+### Verifikasi otomatis
+
+```bash
+node apps/api/scripts/smoke-rbac.mjs                        # 39 asersi
+"C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-rbac.py
+```
+
+`smoke-rbac.mjs` membuktikan: izin dibaca dari DB, 403 untuk endpoint terlarang, role bisa dibuat/diubah/dihapus, penugasan role langsung mengubah hak akses nyata, dan batas per gudang menolak akses lintas site.
+
 ## Dashboard supervisor (desktop)
 
 Aplikasi terpisah untuk supervisor/manager: **http://127.0.0.1:8080/desk** (login `supervisor@gudangos.local` / `Super#12345`).

@@ -40,6 +40,27 @@ export default function App() {
   const [pending, setPending] = useState(0);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
+  // Izin efektif diambil dari database (GET /rbac/me) dan di-cache supaya tetap
+  // tahu menu apa yang boleh dibuka saat perangkat sedang offline.
+  const [perms, setPerms] = useState<string[] | null>(() => {
+    try {
+      const raw = localStorage.getItem('gudangos.perms');
+      return raw ? (JSON.parse(raw) as string[]) : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (!user) return;
+    api<{ permissions: string[] }>('/api/v1/rbac/me')
+      .then((r) => {
+        setPerms(r.permissions);
+        localStorage.setItem('gudangos.perms', JSON.stringify(r.permissions));
+      })
+      .catch(() => undefined);
+  }, [user]);
+  const can = useCallback((perm: string) => (perms ? perms.includes(perm) : true), [perms]);
+
   const notify = useCallback((kind: 'ok' | 'err', text: string) => {
     setToast({ kind, text });
     window.setTimeout(() => setToast(null), 4000);
@@ -149,7 +170,7 @@ export default function App() {
         <TabButton active={screen.name === 'tasks' || screen.name === 'task'} onClick={() => setScreen({ name: 'tasks' })}>
           Tugas
         </TabButton>
-        <TabButton active={screen.name === 'counts' || screen.name === 'count'} onClick={() => setScreen({ name: 'counts' })}>
+        <TabButton active={screen.name === 'counts' || screen.name === 'count'} onClick={() => setScreen({ name: 'counts' })} hidden={!can('count.execute')}>
           Hitung
         </TabButton>
         <TabButton active={screen.name === 'me'} onClick={() => setScreen({ name: 'me' })}>
@@ -162,7 +183,8 @@ export default function App() {
   );
 }
 
-function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+function TabButton({ active, onClick, children, hidden }: { active: boolean; onClick: () => void; children: ReactNode; hidden?: boolean }) {
+  if (hidden) return null;
   return (
     <button className={`tab ${active ? 'tab--active' : ''}`} onClick={onClick} type="button">
       {children}

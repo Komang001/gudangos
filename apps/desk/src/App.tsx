@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, ApiError, clearSession, fmtDate, fmtNum, getUser, getToken, login, type User } from './api';
 
-type Page = 'ringkasan' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan';
+import { AccessPage } from './AccessPage';
+
+type Page = 'ringkasan' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'akses';
 
 const PAGE_TITLE: Record<Page, string> = {
   ringkasan: 'Ringkasan operasi',
@@ -13,6 +15,15 @@ const PAGE_TITLE: Record<Page, string> = {
   kedaluwarsa: 'Kedaluwarsa & FEFO',
   slotting: 'Slotting ABC',
   pesanan: 'Pesanan keluar',
+  akses: 'Akses & peran (RBAC)',
+};
+
+type Me = {
+  user_id: string;
+  permissions: string[];
+  sites: { site_id: string; code: string; name: string }[];
+  roles: { role_code: string; site_id: string | null }[];
+  global_scope: boolean;
 };
 
 type Site = { id: string; code: string; name: string; location_count: string };
@@ -67,6 +78,16 @@ export default function App() {
     () => (user ? api('/api/v1/sites') : Promise.resolve({ data: [] as Site[] })),
     [user],
   );
+
+  // Izin efektif: dibaca dari database lewat fn_user_permissions.
+  const me = useLoad<Me | null>(
+    () => (user ? api('/api/v1/rbac/me') : Promise.resolve(null)),
+    [user],
+  );
+  const can = useCallback(
+    (perm: string) => Boolean(me.data?.permissions.includes(perm)),
+    [me.data],
+  );
   useEffect(() => {
     if (!siteId && sites.data?.data.length) setSiteId(sites.data.data[0]!.id);
   }, [sites.data, siteId]);
@@ -94,7 +115,7 @@ export default function App() {
     );
   }
 
-  const ctx = { siteId, days, notify, refreshBadges };
+  const ctx = { siteId, days, notify, refreshBadges, can };
 
   return (
     <div className="shell">
@@ -132,12 +153,18 @@ export default function App() {
           <NavItem active={page === 'kedaluwarsa'} onClick={() => setPage('kedaluwarsa')} label="Kedaluwarsa" />
           <NavItem active={page === 'slotting'} onClick={() => setPage('slotting')} label="Slotting ABC" />
           <NavItem active={page === 'pesanan'} onClick={() => setPage('pesanan')} label="Pesanan" />
+          {can('rbac.read') && (
+            <NavItem active={page === 'akses'} onClick={() => setPage('akses')} label="Akses & peran" />
+          )}
         </nav>
 
         <div className="sidebar__foot">
           <div className="who">
             <div className="who__name">{user.name}</div>
             <div className="who__mail">{user.email}</div>
+            <div className="who__scope">
+              {me.data ? `${me.data.roles.map((r) => r.role_code).join(' + ') || 'tanpa peran'} · ${me.data.global_scope ? 'semua gudang' : me.data.sites.map((s) => s.code).join(', ')}` : '—'}
+            </div>
           </div>
           <button
             className="btn btn--ghost btn--sm"
@@ -182,6 +209,7 @@ export default function App() {
           {siteId && page === 'kedaluwarsa' && <ExpiryPage {...ctx} />}
           {siteId && page === 'slotting' && <SlottingPage {...ctx} />}
           {siteId && page === 'pesanan' && <OrdersPage {...ctx} />}
+          {siteId && page === 'akses' && <AccessSection notify={notify} canManage={can('user.manage')} />}
         </section>
       </main>
 
@@ -214,6 +242,7 @@ type Ctx = {
   days: number;
   notify: (kind: 'ok' | 'err', text: string) => void;
   refreshBadges: () => Promise<void>;
+  can: (perm: string) => boolean;
 };
 
 function LoginScreen({ onLogged }: { onLogged: (u: User) => void }) {
@@ -685,8 +714,9 @@ type AdjDetail = {
   lines: { id: string; location: string; sku: string; name: string; lot_no: string | null; serial_no: string | null; qty_delta: number; uom_code: string }[];
 };
 
-function ApprovalsPage({ siteId, notify, refreshBadges }: Ctx) {
+function ApprovalsPage({ siteId, notify, refreshBadges, can }: Ctx) {
   const list = useLoad<{ data: AdjRow[] }>(() => api('/api/v1/adjustments?status=PENDING'), [siteId]);
+  const canApprove = can('inventory.adjust.approve');
   const [selected, setSelected] = useState<string | null>(null);
   const detail = useLoad<AdjDetail | null>(
     () => (selected ? api(`/api/v1/adjustments/${selected}`) : Promise.resolve(null)),
@@ -765,10 +795,10 @@ function ApprovalsPage({ siteId, notify, refreshBadges }: Ctx) {
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
-              <button className="btn btn--ghost btn--sm" type="button" disabled={busy} onClick={() => void act('reject')}>
+              <button className="btn btn--ghost btn--sm" type="button" disabled={busy || !canApprove} onClick={() => void act('reject')}>
                 Tolak
               </button>
-              <button className="btn btn--primary btn--sm" type="button" disabled={busy} onClick={() => void act('approve')}>
+              <button className="btn btn--primary btn--sm" type="button" disabled={busy || !canApprove} onClick={() => void act('approve')}>
                 {busy ? 'Memproses…' : 'Setujui & posting'}
               </button>
             </div>
@@ -1075,6 +1105,45 @@ type OrderRow = {
   qty_picked: string;
   created_at: string;
 };
+
+// ---------------------------------------------------------------------------
+// Akses & peran (RBAC)
+// ---------------------------------------------------------------------------
+function AccessSection({ notify, canManage }: { notify: (kind: 'ok' | 'err', text: string) => void; canManage: boolean }) {
+  const [version, setVersion] = useState(0);
+  const matrix = useLoad<{
+    roles: { id: string; code: string; name: string; is_system: boolean }[];
+    permissions: { code: string; module: string }[];
+    granted: { role_id: string; permission_code: string }[];
+  }>(() => api('/api/v1/rbac/matrix'), [version]);
+  const roles = useLoad<{
+    data: { id: string; code: string; name: string; description: string | null; is_system: boolean; permission_count: number; user_count: number; permissions: string[] }[];
+  }>(() => api('/api/v1/rbac/roles'), [version]);
+  const users = useLoad<{
+    data: { id: string; email: string; full_name: string; status: string; assignments: { role_id: string; role_code: string; site_id: string | null; site_code: string | null }[] }[];
+  }>(() => api('/api/v1/rbac/users'), [version]);
+  const sites = useLoad<{ data: Site[] }>(() => api('/api/v1/sites'), [version]);
+
+  const reload = useCallback(async () => {
+    setVersion((v) => v + 1);
+  }, []);
+
+  const err = matrix.error ?? roles.error ?? users.error;
+  if (err) return <div className="error">{err}</div>;
+  if (!matrix.data) return <div className="empty">Memuat konfigurasi akses…</div>;
+
+  return (
+    <AccessPage
+      matrix={matrix.data}
+      roles={roles.data?.data ?? []}
+      users={users.data?.data ?? []}
+      sites={sites.data?.data ?? []}
+      canManage={canManage}
+      onChanged={reload}
+      notify={notify}
+    />
+  );
+}
 
 function OrdersPage({ siteId }: Ctx) {
   const orders = useLoad<{ data: OrderRow[] }>(() => api('/api/v1/orders?limit=100'), [siteId]);
