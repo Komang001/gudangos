@@ -20,6 +20,8 @@ tags:
   - name: sync
   - name: efficiency
   - name: rbac
+  - name: masterdata
+  - name: labels
   - name: tasking
 security:
   - bearerAuth: []
@@ -1202,6 +1204,206 @@ paths:
         '200': { description: Password diganti }
         '403': { description: Password lama salah }
         '400': { description: Password baru lemah atau sama dengan yang lama }
+  /api/v1/uoms:
+    get:
+      tags: [masterdata]
+      summary: Daftar satuan (UoM)
+      responses:
+        '200': { description: Daftar satuan }
+  /api/v1/items/{id}:
+    get:
+      tags: [masterdata]
+      summary: Detail barang (barcode + konversi satuan)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Detail barang }
+        '404': { description: Tidak ditemukan }
+    put:
+      tags: [masterdata]
+      summary: Ubah barang
+      description: Butuh izin item.write. SKU tidak ikut diubah di sini.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                category: { type: string, nullable: true }
+                tracking_mode: { type: string, enum: [NONE, LOT, SERIAL, LOT_SERIAL] }
+                base_uom: { type: string }
+                min_stock: { type: number }
+                max_stock: { type: number, nullable: true }
+                reorder_point: { type: number, nullable: true }
+                weight: { type: number, nullable: true }
+                volume: { type: number, nullable: true }
+                serial_prefix: { type: string, nullable: true }
+                is_active: { type: boolean }
+      responses:
+        '200': { description: Tersimpan }
+        '400': { description: Satuan tidak dikenal / tidak ada perubahan }
+  /api/v1/zones:
+    get:
+      tags: [masterdata]
+      summary: Daftar zona per gudang
+      parameters:
+        - in: query
+          name: site_id
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Daftar zona }
+    post:
+      tags: [masterdata]
+      summary: Buat zona
+      description: Butuh izin settings.policy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, code, name]
+              properties:
+                site_id: { type: string, format: uuid }
+                code: { type: string }
+                name: { type: string }
+                purpose: { type: string, enum: [RECEIVING, STORAGE, PICKING, STAGING, QUARANTINE, DISPATCH, RETURN] }
+                is_temp_controlled: { type: boolean }
+      responses:
+        '201': { description: Zona dibuat }
+        '409': { description: Kode zona sudah dipakai di gudang itu }
+  /api/v1/locations:
+    post:
+      tags: [masterdata]
+      summary: Buat bin/lokasi
+      description: Butuh izin settings.policy. Zona harus milik gudang yang sama.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, zone_id, code]
+              properties:
+                site_id: { type: string, format: uuid }
+                zone_id: { type: string, format: uuid }
+                code: { type: string, description: 'label fisik, mis. A-01-1-1' }
+                type: { type: string, enum: [BIN, SHELF, FLOOR, DOCK, STAGING] }
+                aisle: { type: string, nullable: true }
+                rack: { type: string, nullable: true }
+                level: { type: string, nullable: true }
+                bin: { type: string, nullable: true }
+                pick_order: { type: integer, description: urutan rute picking }
+                max_qty: { type: number, nullable: true }
+      responses:
+        '201': { description: Bin dibuat }
+        '400': { description: Zona bukan milik gudang tersebut }
+        '409': { description: Kode bin sudah dipakai }
+  /api/v1/locations/{id}:
+    put:
+      tags: [masterdata]
+      summary: Ubah bin
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Tersimpan }
+        '404': { description: Tidak ditemukan }
+  /api/v1/suppliers:
+    get:
+      tags: [masterdata]
+      summary: Daftar pemasok
+      responses:
+        '200': { description: Daftar pemasok }
+    post:
+      tags: [masterdata]
+      summary: Buat pemasok
+      responses:
+        '201': { description: Dibuat }
+        '409': { description: Kode sudah dipakai }
+  /api/v1/customers:
+    get:
+      tags: [masterdata]
+      summary: Daftar pelanggan
+      responses:
+        '200': { description: Daftar pelanggan }
+    post:
+      tags: [masterdata]
+      summary: Buat pelanggan
+      responses:
+        '201': { description: Dibuat }
+        '409': { description: Kode sudah dipakai }
+  /api/v1/import/items:
+    post:
+      tags: [masterdata]
+      summary: Import master barang (CSV, upsert per SKU)
+      description: |
+        Body `text/csv` dengan header: sku, name, category, base_uom, tracking_mode, min_stock, reorder_point.
+        Baris yang gagal dilaporkan per nomor baris tanpa membatalkan baris lain.
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string }
+      responses:
+        '200': { description: '{ total, created, updated, failed[] }' }
+        '400': { description: Kolom wajib tidak ada / body kosong }
+  /api/v1/import/opening-stock:
+    post:
+      tags: [masterdata]
+      summary: Import stok awal (CSV)
+      description: |
+        Body `text/csv` dengan header: sku, location_code, qty, lot_no, expiry_date.
+        Stok masuk sebagai mutasi ADJUST dengan ref_type OPENING_IMPORT.
+        Barang SERIAL/LOT_SERIAL ditolak — harus lewat penerimaan agar nomor seri tercatat.
+      parameters:
+        - in: query
+          name: site_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string }
+      responses:
+        '200': { description: '{ total, applied, qty_total, failed[] }' }
+        '400': { description: site_id tidak ada / kolom wajib tidak ada }
+  /api/v1/labels/print:
+    get:
+      tags: [labels]
+      summary: Halaman cetak label barcode (HTML)
+      description: |
+        Menghasilkan halaman HTML siap cetak (A4, 3 kolom) berisi barcode Code128 per bin atau per barang.
+        Dibuka dari dashboard lewat blob URL agar token tidak masuk ke URL.
+      parameters:
+        - in: query
+          name: kind
+          schema: { type: string, enum: [bin, item], default: bin }
+        - in: query
+          name: site_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: ids
+          description: daftar uuid dipisah koma (opsional)
+          schema: { type: string }
+        - in: query
+          name: copies
+          schema: { type: integer, minimum: 1, maximum: 10, default: 1 }
+      responses:
+        '200': { description: HTML siap cetak }
+        '400': { description: ids tidak valid }
 components:
   securitySchemes:
     bearerAuth:

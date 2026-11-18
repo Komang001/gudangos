@@ -14,6 +14,8 @@ import { syncRoutes } from './modules/sync/routes.ts';
 import { efficiencyRoutes } from './modules/efficiency/routes.ts';
 import { rbacRoutes } from './modules/rbac/routes.ts';
 import { userRoutes } from './modules/users/routes.ts';
+import { masterDataRoutes } from './modules/masterdata/routes.ts';
+import { labelRoutes } from './modules/labels/routes.ts';
 import { staticRoutes } from './static.ts';
 
 const app = Fastify({
@@ -40,6 +42,10 @@ app.get('/health', async () => {
     time: new Date().toISOString(),
   };
 });
+
+// Unggahan CSV dikirim sebagai body mentah (text/csv), bukan multipart.
+app.addContentTypeParser('text/csv', { parseAs: 'string' }, (_req, body, done) => done(null, body));
+app.addContentTypeParser('application/csv', { parseAs: 'string' }, (_req, body, done) => done(null, body));
 
 // Cakupan per gudang: setiap request yang menyebut site_id (query atau body) diperiksa
 // terhadap role pengguna. Pengguna dengan role global (site_id null) tetap boleh semua site.
@@ -71,6 +77,8 @@ app.register(syncRoutes);
 app.register(efficiencyRoutes);
 app.register(rbacRoutes);
 app.register(userRoutes);
+app.register(masterDataRoutes);
+app.register(labelRoutes);
 
 // PWA operator: dilayani dari origin yang sama supaya tidak ada masalah CORS/preflight di lapangan.
 app.register(staticRoutes);

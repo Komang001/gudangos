@@ -3,11 +3,13 @@ import type { ReactNode } from 'react';
 import { api, ApiError, clearSession, fmtDate, fmtNum, getUser, getToken, login, type User } from './api';
 
 import { AccessPage } from './AccessPage';
+import { MasterPage } from './MasterPage';
 
-type Page = 'ringkasan' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'akses';
+type Page = 'ringkasan' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'akses';
 
 const PAGE_TITLE: Record<Page, string> = {
   ringkasan: 'Ringkasan operasi',
+  master: 'Master data & onboarding',
   stok: 'Stok & lokasi',
   tugas: 'Antrean tugas & wave',
   persetujuan: 'Persetujuan penyesuaian',
@@ -141,6 +143,7 @@ export default function App() {
 
         <nav className="nav">
           <NavItem active={page === 'ringkasan'} onClick={() => setPage('ringkasan')} label="Ringkasan" />
+          {can('item.read') && <NavItem active={page === 'master'} onClick={() => setPage('master')} label="Master data" />}
           <NavItem active={page === 'stok'} onClick={() => setPage('stok')} label="Stok & lokasi" />
           <NavItem active={page === 'tugas'} onClick={() => setPage('tugas')} label="Tugas & wave" />
           <NavItem
@@ -202,6 +205,9 @@ export default function App() {
         <section className="content">
           {!siteId && <div className="empty">Memuat data gudang…</div>}
           {siteId && page === 'ringkasan' && <OverviewPage {...ctx} />}
+          {siteId && page === 'master' && (
+            <MasterPage siteId={siteId} sites={sites.data?.data ?? []} can={can} notify={notify} />
+          )}
           {siteId && page === 'stok' && <StockPage {...ctx} />}
           {siteId && page === 'tugas' && <TasksPage {...ctx} />}
           {siteId && page === 'persetujuan' && <ApprovalsPage {...ctx} />}

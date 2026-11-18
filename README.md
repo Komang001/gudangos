@@ -270,6 +270,78 @@ Membuat/menyetel ulang tiga akun demo: `admin@` / `supervisor@` / `picker@gudang
 - Password disimpan sebagai hash scrypt (`scrypt$<salt>$<hash>`), tidak pernah dikembalikan API
 - Setiap pembuatan, perubahan status, reset, dan ganti password masuk `audit_log` (`user.create`, `user.update`, `user.password_reset`, `user.password_change`, `auth.login`)
 
+## Master data & onboarding (barang, bin, import CSV, label barcode)
+
+Menu **Master data** di `/desk` adalah pintu masuk data gudang nyata.
+
+### 1. Barang
+
+Buat/ubah barang langsung dari form: SKU, nama, kategori, satuan dasar (dari tabel `uom`), mode pelacakan (`NONE` / `LOT` / `SERIAL` / `LOT_SERIAL`), stok minimum, titik pesan ulang, prefiks nomor seri. Barcode utama dibuat otomatis dari SKU bila belum diisi.
+
+Endpoint: `GET/POST /api/v1/items`, `GET/PUT /api/v1/items/{id}`, `GET /api/v1/uoms`.
+
+### 2. Zona & bin
+
+Zona punya fungsi (`STORAGE`, `PICKING`, `RECEIVING`, `STAGING`, `QUARANTINE`, `DISPATCH`, `RETURN`). Bin punya tipe (`BIN`, `SHELF`, `FLOOR`, `DOCK`, `STAGING`), atribut aisle/rak/level/bin, dan `pick_order` yang menentukan urutan rute picking.
+
+Endpoint: `GET/POST /api/v1/zones`, `POST /api/v1/locations`, `PUT /api/v1/locations/{id}` (kode bin unik per gudang; zona harus milik gudang yang sama).
+
+### 3. Pemasok & pelanggan
+
+`GET/POST /api/v1/suppliers`, `GET/POST /api/v1/customers` (kode + nama + kontak JSONB).
+
+### 4. Import CSV
+
+Dua jenis import, keduanya **upsert** berdasarkan kunci alami (SKU / bin), dan melaporkan baris yang gagal tanpa membatalkan baris lain.
+
+**Master barang** — `POST /api/v1/import/items`, body `text/csv`:
+
+```csv
+sku,name,category,base_uom,tracking_mode,min_stock,reorder_point
+BRG-001,Kabel HDMI 2m,Aksesoris,PCS,NONE,10,5
+BRG-002,Oli Mesin 1L,Fluida,LTR,LOT,20,10
+```
+
+**Stok awal** — `POST /api/v1/import/opening-stock?site_id=<uuid>`, body `text/csv`:
+
+```csv
+sku,location_code,qty,lot_no,expiry_date
+BRG-001,P-1,25,,
+BRG-002,P-4,12,LOT-2026-01,2027-01-31
+```
+
+Aturan yang ditegakkan:
+
+| Aturan | Alasan |
+|---|---|
+| Barang `SERIAL` / `LOT_SERIAL` ditolak di import stok awal | nomor seri wajib lahir dari penerimaan, kalau tidak traceability bohong |
+| Barang `LOT` wajib mengisi `lot_no` | tanpa batch, FEFO tidak bisa jalan |
+| Satuan harus ada di tabel `uom` | mencegah satuan liar yang merusak konversi |
+| Qty harus > 0, bin harus ada di gudang tersebut | mencegah stok masuk ke lokasi fiktif |
+| Stok awal dicatat sebagai mutasi `ADJUST` dengan `ref_type = OPENING_IMPORT` | tetap masuk ledger, tetap punya jejak audit |
+
+Hasil import berisi `created`/`updated`/`applied`, `qty_total`, dan daftar `failed` berisi nomor baris + alasan.
+
+### 5. Label barcode
+
+Tombol **Cetak label bin** dan **Cetak label barang** membuka halaman cetak (A4, 3 kolom):
+
+- Barcode **Code128** (dibuat server-side dengan `bwip-js`, jadi tidak butuh internet)
+- Label bin: kode bin besar, zona + fungsi, kode gudang + urutan rute
+- Label barang: barcode SKU, SKU, nama, satuan
+- Halaman dibuka sebagai blob URL supaya token tidak bocor ke URL, lalu tekan **Cetak** (atau Ctrl+P)
+
+Endpoint: `GET /api/v1/labels/print?kind=bin|item&site_id=&ids=&copies=`
+
+### Verifikasi
+
+```bash
+node apps/api/scripts/smoke-masterdata.mjs                       # 41 asersi
+"C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-master.py
+```
+
+`ui-check-master.py` membuktikan alur nyata di browser: tambah barang → ubah → buat zona & bin → import CSV (1 sukses, 1 gagal) → buka popup label dan memastikan SVG barcode benar-benar ada.
+
 ## Dashboard supervisor (desktop)
 
 Aplikasi terpisah untuk supervisor/manager: **http://127.0.0.1:8080/desk** (login `supervisor@gudangos.local` / `Super#12345`).

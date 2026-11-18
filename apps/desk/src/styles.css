@@ -255,3 +255,20 @@ body {
 @media (max-width: 1100px) {
   .formgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- master data ---------- */
+.subtabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.subtab {
+  border: 1px solid var(--line); background: #fff; color: var(--muted);
+  border-radius: 9px; padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.subtab:hover { color: var(--ink); }
+.subtab--on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.formgrid--3 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.csvbox {
+  width: 100%; min-height: 160px; margin: 10px 0; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 9px; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px; line-height: 1.5; resize: vertical; color: var(--ink); background: #fff;
+}
+.csvbox:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.note--ok { background: #dcfce7; color: #14532d; }

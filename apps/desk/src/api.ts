@@ -61,6 +61,40 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+/** Ambil respons mentah (CSV / HTML label) dengan token yang sama. */
+export async function apiText(path: string, init: RequestInit = {}): Promise<string> {
+  const token = getToken();
+  const res = await fetch(path, {
+    ...init,
+    headers: {
+      ...(init.headers ?? {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    let code = 'error';
+    try {
+      const parsed = JSON.parse(text) as { error?: { code?: string; message?: string } };
+      message = parsed.error?.message ?? message;
+      code = parsed.error?.code ?? code;
+    } catch {
+      /* bukan JSON */
+    }
+    if (res.status === 401) clearSession();
+    throw new ApiError(res.status, code, message);
+  }
+  return text;
+}
+
+/** Buka HTML (label) di tab baru tanpa membocorkan token ke URL. */
+export function openPrintable(html: string): void {
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  window.open(url, '_blank');
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export async function login(email: string, password: string) {
   const res = await api<{ token: string; user: User }>('/api/v1/auth/login', {
     method: 'POST',
