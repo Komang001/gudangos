@@ -93,6 +93,28 @@ Autentikasi: header `Authorization: Bearer <token>`. Otorisasi berbasis **permis
 - Outbound: 2 order (serial + non-serial) → alokasi FEFO → wave 4 task dengan urutan rute → picking → pengiriman → stok nol, serial `SHIPPED`, 2 order `CLOSED`, `qty_reserved` kembali 0.
 - Pengiriman ulang order yang sudah `CLOSED` ditolak (`409 invalid_state`) dan stok tidak bertambah.
 
+## Autostart PostgreSQL (tanpa admin)
+
+Akun ini tidak punya hak admin dan Task Scheduler diblokir kebijakan mesin (`Access is denied`), jadi autostart dipasang lewat **registry Run milik user** — berjalan otomatis setiap logon, tanpa jendela:
+
+```
+HKCU\Software\Microsoft\Windows\CurrentVersion\Run
+  GudangOS-PostgreSQL = "C:\Program Files\nodejs\node.exe" "C:\IndustrialProgrammer\gudangos\scripts\pg-autostart.js"
+```
+
+`pg-autostart.js` men-spawn `postgres.exe` detached + `windowsHide` (jadi tidak ada konsol), idempoten (kalau port 55432 sudah melayani, langsung keluar), dan menunggu sampai benar-benar siap sebelum selesai.
+
+```bash
+node scripts/pg-autostart.js          # nyalakan manual / cek (aman diulang)
+scripts\pg-service.cmd status         # cek port melayani koneksi
+scripts\pg-service.cmd stop           # matikan rapi
+
+# lepas autostart
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v GudangOS-PostgreSQL /f
+```
+
+Log PostgreSQL sekarang ditulis oleh server sendiri: `.local/pgdata/log/postgres-YYYY-MM-DD.log`.
+
 ## Melihat isi database (DBeaver)
 
 Koneksi otomatis sudah ditambahkan ke DBeaver dengan nama **`gudangos (local)`**:
