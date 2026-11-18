@@ -51,7 +51,13 @@ with sync_playwright() as p:
     print("jumlah kartu tugas:", cards.count())
 
     if cards.count() > 0:
-        cards.first.click()
+        # pilih tugas berstatus OPEN supaya alur "Ambil tugas" -> scan ikut teruji
+        target = None
+        for i in range(cards.count()):
+            if "OPEN" in cards.nth(i).inner_text():
+                target = cards.nth(i)
+                break
+        (target or cards.first).click()
         page.wait_for_timeout(1200)
         page.screenshot(path=str(OUT / "03-detail-tugas.png"), full_page=True)
         detail = page.inner_text("body")
