@@ -1,0 +1,449 @@
+openapi: 3.1.0
+info:
+  title: GudangOS API
+  version: 0.1.0
+  description: |
+    Kontrak API Warehouse Management System GudangOS.
+    Semua endpoint (kecuali /health dan /auth/login) memerlukan header `Authorization: Bearer <token>`.
+    Otorisasi berbasis permission (`item.read`, `receipt.confirm`, `task.execute`, dst), bukan nama role.
+servers:
+  - url: http://127.0.0.1:8080
+    description: Development lokal
+tags:
+  - name: system
+  - name: auth
+  - name: master
+  - name: inventory
+  - name: inbound
+  - name: tasking
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      tags: [system]
+      security: []
+      summary: Status API dan koneksi database
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  db: { type: string, example: up }
+                  latency_ms: { type: integer, example: 3 }
+                  version: { type: string, example: 0.1.0 }
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Login dan dapatkan JWT (berlaku 8 jam)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Token diterbitkan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  token_type: { type: string, example: Bearer }
+                  expires_in: { type: integer, example: 28800 }
+                  user:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      tenant_id: { type: string, format: uuid }
+                      email: { type: string }
+                      name: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/me:
+    get:
+      tags: [auth]
+      summary: Profil pengguna dan permission efektif
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  tenant_id: { type: string, format: uuid }
+                  email: { type: string }
+                  name: { type: string }
+                  permissions:
+                    type: array
+                    items: { type: string }
+                  site_ids:
+                    type: array
+                    items: { type: string, format: uuid }
+  /api/v1/sites:
+    get:
+      tags: [master]
+      summary: Daftar gudang (site) milik tenant
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        code: { type: string }
+                        name: { type: string }
+                        zone_count: { type: integer }
+                        location_count: { type: integer }
+  /api/v1/locations:
+    get:
+      tags: [master]
+      summary: Daftar bin/lokasi beserta qty on hand
+      parameters:
+        - in: query
+          name: site_id
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+  /api/v1/items:
+    get:
+      tags: [master]
+      summary: Daftar barang
+      parameters:
+        - in: query
+          name: q
+          description: Cari pada SKU atau nama
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 200 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Item' }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+    post:
+      tags: [master]
+      summary: Buat barang baru
+      description: Membuat item sekaligus UoM dasar dan barcode utama.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku, name, base_uom]
+              properties:
+                sku: { type: string, minLength: 2 }
+                name: { type: string, minLength: 2 }
+                category: { type: string, example: ELECTRONICS }
+                tracking_mode:
+                  type: string
+                  enum: [NONE, LOT, SERIAL, LOT_SERIAL]
+                  default: NONE
+                base_uom: { type: string, example: PCS }
+                barcode: { type: string }
+                min_stock: { type: number, minimum: 0 }
+                reorder_point: { type: number, minimum: 0 }
+                serial_prefix: { type: string }
+                attrs: { type: object, additionalProperties: true }
+      responses:
+        '201':
+          description: Dibuat
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/inventory/available:
+    get:
+      tags: [inventory]
+      summary: Stok tersedia per SKU (on hand dikurangi reservasi)
+      parameters:
+        - in: query
+          name: item_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: site_id
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+  /api/v1/inventory/slots:
+    get:
+      tags: [inventory]
+      summary: Stok per bin/lot/serial
+      parameters:
+        - in: query
+          name: item_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: site_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 100, maximum: 500 }
+      responses:
+        '200':
+          description: OK
+  /api/v1/inventory/ledger:
+    get:
+      tags: [inventory]
+      summary: Riwayat mutasi stok (append-only, dasar audit)
+      parameters:
+        - in: query
+          name: item_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 500 }
+      responses:
+        '200':
+          description: OK
+  /api/v1/inventory/kpi:
+    get:
+      tags: [inventory]
+      summary: KPI stok dan produktivitas task harian
+      responses:
+        '200':
+          description: OK
+  /api/v1/receipts:
+    get:
+      tags: [inbound]
+      summary: Daftar dokumen penerimaan
+      responses:
+        '200':
+          description: OK
+    post:
+      tags: [inbound]
+      summary: Buat dokumen penerimaan (belum mengubah stok)
+      description: |
+        Untuk barang mode SERIAL / LOT_SERIAL, `serials` wajib dan jumlahnya harus sama dengan `qty`.
+        Untuk mode LOT / LOT_SERIAL, `lot_no` wajib.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, lines]
+              properties:
+                site_id: { type: string, format: uuid }
+                supplier_id: { type: string, format: uuid }
+                po_no: { type: string }
+                dock_location_id: { type: string, format: uuid }
+                lines:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [item_id, qty, uom_code]
+                    properties:
+                      item_id: { type: string, format: uuid }
+                      qty: { type: number, exclusiveMinimum: 0 }
+                      uom_code: { type: string }
+                      lot_no: { type: string }
+                      expiry_date: { type: string, format: date }
+                      serials:
+                        type: array
+                        items: { type: string }
+      responses:
+        '201':
+          description: Dokumen dibuat, status OPEN
+        '409':
+          description: Serial/lot duplikat
+  /api/v1/receipts/{id}:
+    get:
+      tags: [inbound]
+      summary: Detail dokumen penerimaan
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: OK
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/receipts/{id}/confirm:
+    post:
+      tags: [inbound]
+      summary: Konfirmasi penerimaan — posting stok + task putaway otomatis
+      description: |
+        Satu transaksi database: menulis ledger RECEIPT ke lokasi transit,
+        membuat task PUTAWAY sesuai `putaway_policy`, menutup dokumen, mencatat audit dan event outbox.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Penerimaan ditutup dan task dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  receipt_id: { type: string, format: uuid }
+                  status: { type: string, example: CLOSED }
+                  staging_location: { type: string, format: uuid }
+                  putaway_tasks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        task_id: { type: string, format: uuid }
+                        sku: { type: string }
+                        qty: { type: number }
+                        to_location: { type: string, example: A-01-1-1 }
+                        policy: { type: string, example: Fast mover ke zona picking }
+        '409':
+          description: Status dokumen tidak valid
+  /api/v1/tasks:
+    get:
+      tags: [tasking]
+      summary: Antrean tugas operator
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [OPEN, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED, BLOCKED]
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [UNLOAD, PUTAWAY, PICK, REPLENISH, TRANSFER, CYCLE_COUNT]
+        - in: query
+          name: mine
+          schema: { type: boolean }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 200 }
+      responses:
+        '200':
+          description: OK
+  /api/v1/tasks/{id}/claim:
+    post:
+      tags: [tasking]
+      summary: Ambil tugas (menolak bila sudah dipegang operator lain)
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Tugas di-assign ke pengguna
+        '409':
+          description: Sudah diklaim atau status tidak valid
+  /api/v1/tasks/{id}/complete:
+    post:
+      tags: [tasking]
+      summary: Selesaikan tugas dan pindahkan stok
+      description: |
+        Untuk PUTAWAY: stok keluar dari lokasi transit, masuk ke bin tujuan,
+        posisi unit serial diperbarui, dan waktu kerja tercatat untuk labor metric.
+        `client_txn_id` membuat pengiriman ulang dari perangkat offline aman (idempoten).
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to_location_id: { type: string, format: uuid }
+                note: { type: string }
+                client_txn_id: { type: string }
+      responses:
+        '200':
+          description: Selesai
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, example: COMPLETED }
+                  minutes_actual: { type: string, nullable: true }
+        '403':
+          description: Tugas dipegang operator lain
+        '409':
+          description: Status tidak valid atau data serial tidak sesuai
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdPath:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    Item:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string }
+        name: { type: string }
+        category: { type: string, nullable: true }
+        tracking_mode:
+          type: string
+          enum: [NONE, LOT, SERIAL, LOT_SERIAL]
+        base_uom: { type: string }
+        min_stock: { type: string, example: '2.0000' }
+        reorder_point: { type: string, nullable: true }
+        is_active: { type: boolean }
+        barcode_count: { type: string }
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: {}
+  responses:
+    Unauthorized:
+      description: Token tidak ada / tidak valid / kedaluwarsa
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Bentrok data atau status tidak valid
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
