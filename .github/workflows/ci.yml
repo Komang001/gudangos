@@ -106,6 +106,14 @@ jobs:
       - name: Smoke test (11 suite, 200 asersi)
         run: node scripts/smoke-all.mjs
 
+      - name: Diagnosa suite yang gagal (output lengkap)
+        if: failure()
+        run: |
+          for s in smoke-flow smoke-counting smoke-transfers-returns; do
+            echo "──────── $s"
+            node "apps/api/scripts/$s.mjs" 2>&1 | tail -40 || true
+          done
+
       - name: Log API bila gagal
         if: failure()
         run: tail -100 "$RUNNER_TEMP/api.log" || true

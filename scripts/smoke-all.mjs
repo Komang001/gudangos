@@ -49,9 +49,10 @@ for (const [name, description] of suites) {
   const assertionText = assertions ? `${String(assertions).padStart(3)} asersi` : '  skenario';
   console.log(`${ok ? 'LULUS' : 'GAGAL'}  ${name.padEnd(26)} ${assertionText}  ${seconds}s  — ${description}`);
   if (!ok) {
-    const failing = (res.stdout ?? '').split('\n').filter((l) => l.includes('FAIL')).slice(0, 5);
-    for (const line of failing) console.log(`       ${line.trim()}`);
-    if (!failing.length) console.log(`       ${(res.stderr ?? '').split('\n').slice(-3).join(' ')}`);
+    const lines = `${res.stdout ?? ''}\n${res.stderr ?? ''}`.split('\n').filter((l) => l.trim());
+    const fails = lines.filter((l) => l.includes('FAIL'));
+    const shown = fails.length ? fails.slice(0, 5) : lines.slice(-12);
+    for (const line of shown) console.log(`       ${line.trim().slice(0, 300)}`);
   }
 }
 
