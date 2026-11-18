@@ -93,27 +93,30 @@ Autentikasi: header `Authorization: Bearer <token>`. Otorisasi berbasis **permis
 - Outbound: 2 order (serial + non-serial) → alokasi FEFO → wave 4 task dengan urutan rute → picking → pengiriman → stok nol, serial `SHIPPED`, 2 order `CLOSED`, `qty_reserved` kembali 0.
 - Pengiriman ulang order yang sudah `CLOSED` ditolak (`409 invalid_state`) dan stok tidak bertambah.
 
-## Autostart PostgreSQL (tanpa admin)
+## Autostart PostgreSQL + API (tanpa admin, tanpa jendela)
 
-Akun ini tidak punya hak admin dan Task Scheduler diblokir kebijakan mesin (`Access is denied`), jadi autostart dipasang lewat **registry Run milik user** — berjalan otomatis setiap logon, tanpa jendela:
+Akun ini tidak punya hak admin dan Task Scheduler diblokir kebijakan mesin (`Access is denied`), jadi autostart dipasang lewat registry Run milik user. Perintahnya dijalankan oleh `wscript.exe` (host GUI) yang men-spawn Node dengan window style hidden — jadi **tidak ada console window yang muncul** saat logon.
 
 ```
 HKCU\Software\Microsoft\Windows\CurrentVersion\Run
-  GudangOS-PostgreSQL = "C:\Program Files\nodejs\node.exe" "C:\IndustrialProgrammer\gudangos\scripts\pg-autostart.js"
+  GudangOS-PostgreSQL = "C:\Windows\System32\wscript.exe" "C:\IndustrialProgrammer\gudangos\scripts\pg-autostart.vbs"
 ```
 
-`pg-autostart.js` men-spawn `postgres.exe` detached + `windowsHide` (jadi tidak ada konsol), idempoten (kalau port 55432 sudah melayani, langsung keluar), dan menunggu sampai benar-benar siap sebelum selesai.
-
 ```bash
-node scripts/pg-autostart.js          # nyalakan manual / cek (aman diulang)
-scripts\pg-service.cmd status         # cek port melayani koneksi
-scripts\pg-service.cmd stop           # matikan rapi
+node scripts/pg-autostart.js           # nyalakan DB manual (idempoten, tanpa jendela)
+node scripts/api-autostart.js          # nyalakan API manual (detached, log ke .local/logs/api.log)
+node scripts/api-autostart.js --restart
+node scripts/api-autostart.js --stop
+scripts\pg-service.cmd status          # cek port DB
+scripts\pg-service.cmd stop            # matikan DB rapi
 
 # lepas autostart
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v GudangOS-PostgreSQL /f
 ```
 
-Log PostgreSQL sekarang ditulis oleh server sendiri: `.local/pgdata/log/postgres-YYYY-MM-DD.log`.
+Penting: **jangan** menjalankan `pg_ctl start` atau `node src/server.ts` langsung di terminal yang menunggu — di Windows setiap pemanggilan seperti itu menambah console window, dan kalau pemanggilnya dihentikan, process tree-nya ikut mati (PostgreSQL bisa mati dengan `exception 0xC0000142`). Selalu lewat dua launcher di atas.
+
+Log: `.local/pgdata/log/postgres-YYYY-MM-DD.log` (ditulis server sendiri) dan `.local/logs/api.log`.
 
 ## Melihat isi database (DBeaver)
 
