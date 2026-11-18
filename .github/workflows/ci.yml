@@ -103,16 +103,24 @@ jobs:
           done
           echo "API gagal start"; tail -50 "$RUNNER_TEMP/api.log"; exit 1
 
-      - name: Smoke test (11 suite, 200 asersi)
+      - name: Smoke test (11 suite, 200 asersi, database kosong)
         run: node scripts/smoke-all.mjs
 
-      - name: Diagnosa suite yang gagal (output lengkap)
+      - name: Diagnosa saat gagal (tanpa mengubah data lagi)
         if: failure()
         run: |
-          for s in smoke-flow smoke-counting smoke-transfers-returns; do
-            echo "──────── $s"
-            node "apps/api/scripts/$s.mjs" 2>&1 | tail -40 || true
-          done
+          echo "──── isi database yang dipakai tes"
+          psql "$DATABASE_URL" -c "select code, (select count(*) from zone z where z.site_id=s.id) as zona,
+                                          (select count(*) from location l where l.site_id=s.id) as lokasi
+                                     from site s order by code;"
+          psql "$DATABASE_URL" -c "select code, purpose from zone z join site s on s.id=z.site_id
+                                    where s.code='WH-JKT' order by purpose;"
+          echo "──── stok & ledger"
+          psql "$DATABASE_URL" -c "select i.sku, sum(b.qty) as on_hand from inventory_balance b
+                                     join item i on i.id=b.item_id group by 1 order by 1 limit 15;"
+          psql "$DATABASE_URL" -c "select count(*) as baris_ledger from stock_ledger;"
+          echo "──── audit terakhir"
+          psql "$DATABASE_URL" -c "select action, count(*) from audit_log group by 1 order by 1;" 
 
       - name: Log API bila gagal
         if: failure()

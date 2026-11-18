@@ -153,7 +153,7 @@ export async function pickPutawayTarget(
     );
     chosenZone = z.rows[0]?.id ?? null;
   }
-  if (!chosenZone) throw Object.assign(new Error('Tidak ada zona penyimpanan aktif'), { status: 409 });
+  if (!chosenZone) throw Object.assign(new Error('Tidak ada zona penyimpanan aktif'), { status: 409, code: 'no_storage_zone' });
 
   const target = await c.query<{ id: string }>(
     `select l.id::text
@@ -165,6 +165,6 @@ export async function pickPutawayTarget(
       limit 1`,
     [chosenZone],
   );
-  if (!target.rows[0]) throw Object.assign(new Error('Tidak ada bin aktif di zona tujuan'), { status: 409 });
+  if (!target.rows[0]) throw Object.assign(new Error('Tidak ada bin aktif di zona tujuan'), { status: 409, code: 'no_available_bin' });
   return { locationId: target.rows[0].id, policy: policyName };
 }

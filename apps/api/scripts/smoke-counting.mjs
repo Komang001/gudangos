@@ -46,7 +46,10 @@ step('1. login 3 akun');
 console.log('admin (boleh approve), supervisor (approver), picker (hanya hitung)');
 
 const sites = await call('GET', '/api/v1/sites', null, admin);
-const site = sites.json.data[0];
+// Pilih gudang utama secara eksplisit: urutan /sites bergantung collation database,
+// jadi data[0] bisa saja WH2 di server lain (ini pernah memecahkan CI).
+const site = sites.json.data.find((s) => s.code === 'WH-JKT');
+if (!site) throw new Error('gudang WH-JKT tidak ada di database');
 const items = await call('GET', '/api/v1/items', null, admin);
 const bearing = items.json.data.find((i) => i.tracking_mode === 'NONE');
 const oil = items.json.data.find((i) => i.tracking_mode === 'LOT');
@@ -80,8 +83,11 @@ if (qtyOf(bearing.sku) < 40 || qtyOf(laptop.sku) < 2) {
 console.table(avail.json.data.map((r) => ({ sku: r.sku, on_hand: r.qty_on_hand, available: r.qty_available })));
 
 // --- buat dokumen hitung untuk zona picking --------------------------------
-const locs = await call('GET', '/api/v1/locations', null, admin);
+// Difilter per gudang: tanpa filter, bin picking gudang lain ikut terbawa
+// dan dokumen hitung berisi lokasi milik site yang salah.
+const locs = await call('GET', `/api/v1/locations?site_id=${site.id}`, null, admin);
 const pickingLocs = locs.json.data.filter((l) => l.purpose === 'PICKING');
+must(pickingLocs.length > 0, 'ada bin picking di gudang ini', locs.json.data.length);
 const zonePickingId = pickingLocs.length ? null : null; // endpoint lokasi tidak mengembalikan zone_id
 const count = await call('POST', '/api/v1/cycle-counts', {
   site_id: site.id,

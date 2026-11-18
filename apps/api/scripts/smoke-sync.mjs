@@ -38,7 +38,10 @@ const admin = await login('admin@gudangos.local', 'Admin#12345');
 const picker = await login('picker@gudangos.local', 'Picker#12345');
 
 const sites = await call('GET', '/api/v1/sites', null, admin);
-const site = sites.json.data[0];
+// Pilih gudang utama secara eksplisit: urutan /sites bergantung collation database,
+// jadi data[0] bisa saja WH2 di server lain (ini pernah memecahkan CI).
+const site = sites.json.data.find((s) => s.code === 'WH-JKT');
+if (!site) throw new Error('gudang WH-JKT tidak ada di database');
 const items = await call('GET', '/api/v1/items', null, admin);
 const bearing = items.json.data.find((i) => i.tracking_mode === 'NONE');
 

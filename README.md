@@ -469,7 +469,7 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0009` di database kosong → seed akun demo → API dijalankan → **11 smoke test (200 asersi)** |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0010` di database kosong → seed akun demo → API dijalankan → **11 smoke test (200 asersi)** |
 | **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → **8 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
@@ -478,6 +478,14 @@ Yang membuat CI ini berguna, bukan sekadar hijau:
 - Smoke test dijalankan **berurutan** (`scripts/smoke-all.mjs`) karena sebagian memakai stok yang dibuat tes sebelumnya.
 - UI test memakai browser sungguhan dan gagal bila ada error console.
 - Bila gagal, log API dan screenshot ikut diunggah supaya penyebabnya kelihatan tanpa menjalankan ulang.
+
+CI pertama bukan sekadar hijau-merah: dia menemukan tiga bug yang tidak muncul di laptop Windows.
+
+1. **Urutan gudang bergantung collation.** `/sites` memakai `order by code`; dengan collation `en_US.utf8` (Linux) `WH2` datang sebelum `WH-JKT`, sedangkan `C` (Windows) sebaliknya. Tes yang mengambil `data[0]` jadi memilih gudang yang salah. Sekarang query memakai `collate "C"` dan tes memilih gudang secara eksplisit.
+2. **Gudang kedua tidak bisa menerima barang.** `WH2` hanya satu baris di tabel `site` tanpa zona penyimpanan, jadi putaway gagal `no_storage_zone`. Migrasi `0010_second_site_setup.sql` melengkapinya: zona, 8 bin, 2 bin picking, dan policy putaway.
+3. **Dokumen hitung bisa memuat lokasi gudang lain.** Cycle count dibangun dari `GET /locations` tanpa filter gudang, sehingga baris temuan ditolak `not_found`. Tes sekarang memfilter `site_id`.
+
+Pelajaran yang berlaku untuk fitur berikutnya: **jangan pernah mengandalkan urutan baris dari database**, dan setiap tes yang menyentuh lokasi/zona harus memfilter gudang secara eksplisit.
 
 Menjalankan hal yang sama di lokal:
 

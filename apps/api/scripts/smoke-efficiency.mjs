@@ -35,7 +35,10 @@ const admin = await login('admin@gudangos.local', 'Admin#12345');
 const picker = await login('picker@gudangos.local', 'Picker#12345');
 
 const sites = await call('GET', '/api/v1/sites', null, admin);
-const site = sites.json.data[0];
+// Pilih gudang utama secara eksplisit: urutan /sites bergantung collation database,
+// jadi data[0] bisa saja WH2 di server lain (ini pernah memecahkan CI).
+const site = sites.json.data.find((s) => s.code === 'WH-JKT');
+if (!site) throw new Error('gudang WH-JKT tidak ada di database');
 const items = await call('GET', '/api/v1/items', null, admin);
 const bearing = items.json.data.find((i) => i.tracking_mode === 'NONE');
 const oil = items.json.data.find((i) => i.tracking_mode === 'LOT');
@@ -51,7 +54,7 @@ const conf = await call('POST', `/api/v1/receipts/${rec.json.id}/confirm`, {}, a
 must(conf.status === 200, 'konfirmasi penerimaan', conf.json);
 
 // siapkan daftar bin untuk uji interleaving sebelum tugas diselesaikan
-const allLocs = (await call('GET', '/api/v1/locations', null, admin)).json.data;
+const allLocs = (await call('GET', `/api/v1/locations?site_id=${site.id}`, null, admin)).json.data;
 const farBin = allLocs.filter((l) => l.purpose === 'PICKING').sort((a, b) => Number(b.pick_order) - Number(a.pick_order))[0];
 
 // ---------- task interleaving (masih ada tugas putaway terbuka) ----------

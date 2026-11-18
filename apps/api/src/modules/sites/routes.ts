@@ -10,7 +10,7 @@ export async function siteRoutes(app: FastifyInstance) {
         `select s.id::text, s.code, s.name, s.timezone, s.is_active,
                 (select count(*) from zone z where z.site_id = s.id) as zone_count,
                 (select count(*) from location l where l.site_id = s.id) as location_count
-           from site s where s.tenant_id = $1 order by s.code`,
+           from site s where s.tenant_id = $1 order by s.code collate "C"`,
         [ctx.tid],
       );
       return reply.send({ data: rows });

@@ -9,7 +9,7 @@
  *   API_BASE=http://127.0.0.1:8090 DATABASE_URL=postgres://... node scripts/smoke-all.mjs
  *
  * Untuk hasil paling bersih, arahkan ke database kosong:
- *   createdb gudangos_test; migrasi 0001..0008; seed-demo-users; lalu jalankan skrip ini.
+ *   createdb gudangos_test; migrasi 0001..terakhir; seed-demo-users; lalu jalankan skrip ini.
  */
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';

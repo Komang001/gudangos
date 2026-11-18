@@ -35,7 +35,10 @@ const token = login.json.token;
 step('1. login'); console.log('OK, user:', login.json.user.name);
 
 const sites = await call('GET', '/api/v1/sites', null, token);
-const site = sites.json.data[0];
+// Pilih gudang utama secara eksplisit: urutan /sites bergantung collation database,
+// jadi data[0] bisa saja WH2 di server lain (ini pernah memecahkan CI).
+const site = sites.json.data.find((s) => s.code === 'WH-JKT');
+if (!site) throw new Error('gudang WH-JKT tidak ada di database');
 step('2. site'); console.log(site.code, '-', site.name, `(${site.location_count} lokasi)`);
 
 const items = await call('GET', '/api/v1/items', null, token);
