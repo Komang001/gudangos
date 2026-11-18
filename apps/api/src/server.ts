@@ -13,6 +13,7 @@ import { countingRoutes } from './modules/counting/routes.ts';
 import { syncRoutes } from './modules/sync/routes.ts';
 import { efficiencyRoutes } from './modules/efficiency/routes.ts';
 import { rbacRoutes } from './modules/rbac/routes.ts';
+import { userRoutes } from './modules/users/routes.ts';
 import { staticRoutes } from './static.ts';
 
 const app = Fastify({
@@ -69,6 +70,7 @@ app.register(countingRoutes);
 app.register(syncRoutes);
 app.register(efficiencyRoutes);
 app.register(rbacRoutes);
+app.register(userRoutes);
 
 // PWA operator: dilayani dari origin yang sama supaya tidak ada masalah CORS/preflight di lapangan.
 app.register(staticRoutes);

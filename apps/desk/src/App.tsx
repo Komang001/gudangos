@@ -1120,8 +1120,16 @@ function AccessSection({ notify, canManage }: { notify: (kind: 'ok' | 'err', tex
     data: { id: string; code: string; name: string; description: string | null; is_system: boolean; permission_count: number; user_count: number; permissions: string[] }[];
   }>(() => api('/api/v1/rbac/roles'), [version]);
   const users = useLoad<{
-    data: { id: string; email: string; full_name: string; status: string; assignments: { role_id: string; role_code: string; site_id: string | null; site_code: string | null }[] }[];
-  }>(() => api('/api/v1/rbac/users'), [version]);
+    data: {
+      id: string;
+      email: string;
+      full_name: string;
+      status: string;
+      last_login_at: string | null;
+      must_change_password: boolean;
+      roles: { role_id: string; role_code: string; site_id: string | null; site_code: string | null }[];
+    }[];
+  }>(() => api('/api/v1/users'), [version]);
   const sites = useLoad<{ data: Site[] }>(() => api('/api/v1/sites'), [version]);
 
   const reload = useCallback(async () => {

@@ -36,10 +36,11 @@ try {
 
   for (const u of users) {
     const user = await c.query(
-      `insert into app_user (tenant_id, email, full_name, password_hash, status)
-       values ($1,$2,$3,$4,'ACTIVE')
+      `insert into app_user (tenant_id, email, full_name, password_hash, status, must_change_password)
+       values ($1,$2,$3,$4,'ACTIVE', false)
        on conflict (tenant_id, email) do update
-          set password_hash = excluded.password_hash, status = 'ACTIVE'
+          set password_hash = excluded.password_hash, status = 'ACTIVE',
+              must_change_password = false, deactivated_at = null
        returning id::text`,
       [tenantId, u.email, u.name, hashPassword(u.password)],
     );

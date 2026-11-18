@@ -213,6 +213,63 @@ node apps/api/scripts/smoke-rbac.mjs                        # 39 asersi
 
 `smoke-rbac.mjs` membuktikan: izin dibaca dari DB, 403 untuk endpoint terlarang, role bisa dibuat/diubah/dihapus, penugasan role langsung mengubah hak akses nyata, dan batas per gudang menolak akses lintas site.
 
+### Membuat & mengelola pengguna
+
+Tiga cara, pilih sesuai kebutuhan:
+
+**1. Lewat dashboard (cara normal untuk operasional)**
+
+`/desk` → menu **Akses & peran** → tombol **+ Tambah pengguna**:
+
+| Isian | Keterangan |
+|---|---|
+| Email | harus unik (tidak peduli huruf besar/kecil) |
+| Nama lengkap | tampil di sidebar & daftar |
+| Password awal | minimal 10 karakter, wajib ada huruf + angka, tidak boleh memuat bagian email |
+| Lingkup gudang | "Semua gudang" atau satu gudang tertentu |
+| Peran | minimal satu (ADMIN, SUPERVISOR, RECEIVER, PICKER, AUDITOR, atau role buatan sendiri) |
+| Wajib ganti password | aktif secara default |
+
+Di tabel pengguna tersedia tombol **Peran** (ubah peran + lingkup), **Nonaktifkan** (akun tidak bisa login, data & jejak tetap ada), dan **Reset pw** (admin menetapkan password baru; pengguna wajib menggantinya saat login).
+
+**2. Lewat API**
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/v1/users \
+  -H "authorization: Bearer <token admin>" \
+  -H "content-type: application/json" \
+  -d '{
+    "email": "budi@gudangos.local",
+    "full_name": "Budi Santoso",
+    "password": "Gudang#2026",
+    "must_change_password": true,
+    "assignments": [{ "role_id": "<id role PICKER>", "site_id": null }]
+  }'
+```
+
+| Method | Path | Izin |
+|---|---|---|
+| GET | `/api/v1/users` | `rbac.read` |
+| POST | `/api/v1/users` | `user.manage` |
+| PUT | `/api/v1/users/{id}` | `user.manage` (nama, status) |
+| POST | `/api/v1/users/{id}/password` | `user.manage` (reset) |
+| POST | `/api/v1/me/password` | login saja (ganti password sendiri) |
+
+**3. Lewat skrip seed (hanya untuk data demo)**
+
+```bash
+node apps/api/scripts/seed-demo-users.mjs
+```
+
+Membuat/menyetel ulang tiga akun demo: `admin@` / `supervisor@` / `picker@gudangos.local`.
+
+**Aturan yang ditegakkan:**
+
+- Akun **tidak pernah dihapus**, hanya berstatus `SUSPENDED` / `DISABLED` — supaya audit dan riwayat tugas tetap utuh
+- Penonaktifan admin terakhir ditolak `409 last_admin`; mencabut `user.manage` dari akun sendiri ditolak `409 self_lockout`
+- Password disimpan sebagai hash scrypt (`scrypt$<salt>$<hash>`), tidak pernah dikembalikan API
+- Setiap pembuatan, perubahan status, reset, dan ganti password masuk `audit_log` (`user.create`, `user.update`, `user.password_reset`, `user.password_change`, `auth.login`)
+
 ## Dashboard supervisor (desktop)
 
 Aplikasi terpisah untuk supervisor/manager: **http://127.0.0.1:8080/desk** (login `supervisor@gudangos.local` / `Super#12345`).

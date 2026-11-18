@@ -15,9 +15,9 @@ export async function identityRoutes(app: FastifyInstance) {
       const body = loginSchema.parse(req.body);
       const user = await q1<{
         id: string; tenant_id: string; email: string; full_name: string;
-        password_hash: string | null; status: string;
+        password_hash: string | null; status: string; must_change_password: boolean;
       }>(
-        `select id::text, tenant_id::text, email, full_name, password_hash, status
+        `select id::text, tenant_id::text, email, full_name, password_hash, status::text, must_change_password
            from app_user where lower(email) = lower($1) limit 1`,
         [body.email],
       );
@@ -34,7 +34,7 @@ export async function identityRoutes(app: FastifyInstance) {
       await q(`update app_user set last_login_at = now() where id = $1`, [user.id]);
       await q(
         `insert into audit_log (tenant_id, actor_user_id, action, entity_type, entity_id, ip_address)
-         values ($1,$2,'auth.login','app_user',$2,$3::inet)`,
+         values ($1, $2::uuid, 'auth.login', 'app_user', $2::text, $3::inet)`,
         [user.tenant_id, user.id, req.ip],
       ).catch(() => undefined);
 
@@ -42,6 +42,7 @@ export async function identityRoutes(app: FastifyInstance) {
         token,
         token_type: 'Bearer',
         expires_in: 8 * 3600,
+        must_change_password: user.must_change_password,
         user: { id: user.id, tenant_id: user.tenant_id, email: user.email, name: user.full_name },
       });
     } catch (err) {

@@ -1,10 +1,18 @@
 import { useMemo, useState } from 'react';
-import { api, ApiError } from './api';
+import { api, ApiError, fmtDate } from './api';
 
 type Role = { id: string; code: string; name: string; description: string | null; is_system: boolean; permission_count: number; user_count: number; permissions: string[] };
 type Permission = { code: string; module: string };
 type Assignment = { role_id: string; role_code: string; site_id: string | null; site_code: string | null };
-type UserRow = { id: string; email: string; full_name: string; status: string; assignments: Assignment[] };
+type UserRow = {
+  id: string;
+  email: string;
+  full_name: string;
+  status: string;
+  last_login_at: string | null;
+  must_change_password: boolean;
+  roles: Assignment[];
+};
 type Site = { id: string; code: string; name: string };
 
 const MODULE_LABEL: Record<string, string> = {
@@ -48,6 +56,10 @@ export function AccessPage({
   const [draftSite, setDraftSite] = useState<string>('');
   const [newRole, setNewRole] = useState({ code: '', name: '', description: '' });
   const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState({ email: '', full_name: '', password: '', site_id: '', role_ids: [] as string[], must_change: true });
+  const [showForm, setShowForm] = useState(false);
+  const [resetFor, setResetFor] = useState<string | null>(null);
+  const [resetPw, setResetPw] = useState('');
 
   const grantedSet = useMemo(
     () => new Set((matrix?.granted ?? []).map((g) => `${g.role_id}:${g.permission_code}`)),
@@ -107,6 +119,59 @@ export function AccessPage({
       await onChanged();
     } catch (err) {
       notify('err', err instanceof ApiError ? err.message : 'Gagal menyimpan peran pengguna');
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function createUser() {
+    setCreating(true);
+    try {
+      await api('/api/v1/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: form.email.trim(),
+          full_name: form.full_name.trim(),
+          password: form.password,
+          must_change_password: form.must_change,
+          assignments: form.role_ids.map((role_id) => ({ role_id, site_id: form.site_id || null })),
+        }),
+      });
+      notify('ok', `Pengguna ${form.email.trim()} dibuat`);
+      setForm({ email: '', full_name: '', password: '', site_id: '', role_ids: [], must_change: true });
+      setShowForm(false);
+      await onChanged();
+    } catch (err) {
+      notify('err', err instanceof ApiError ? err.message : 'Gagal membuat pengguna');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function toggleStatus(u: UserRow) {
+    const next = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+    setBusyKey(`status:${u.id}`);
+    try {
+      await api(`/api/v1/users/${u.id}`, { method: 'PUT', body: JSON.stringify({ status: next }) });
+      notify('ok', `${u.full_name} ${next === 'ACTIVE' ? 'diaktifkan' : 'dinonaktifkan'}`);
+      await onChanged();
+    } catch (err) {
+      notify('err', err instanceof ApiError ? err.message : 'Gagal mengubah status');
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function resetPassword(userId: string) {
+    setBusyKey(`reset:${userId}`);
+    try {
+      await api(`/api/v1/users/${userId}/password`, { method: 'POST', body: JSON.stringify({ password: resetPw }) });
+      notify('ok', 'Password direset — pengguna wajib menggantinya saat login');
+      setResetFor(null);
+      setResetPw('');
+      await onChanged();
+    } catch (err) {
+      notify('err', err instanceof ApiError ? err.message : 'Gagal reset password');
     } finally {
       setBusyKey(null);
     }
@@ -198,18 +263,100 @@ export function AccessPage({
       </div>
 
       <div className="grid grid--2">
-        <div className="card">
+        <div className="card card--wide">
           <div className="card__head">
-            <h2>Pengguna & peran</h2>
-            <span className="muted small">{users.length} pengguna</span>
+            <h2>Pengguna</h2>
+            <div className="card__actions">
+              <span className="muted small">{users.length} akun</span>
+              <button className="btn btn--primary btn--sm" type="button" disabled={!canManage} onClick={() => setShowForm((v) => !v)}>
+                {showForm ? 'Tutup' : '+ Tambah pengguna'}
+              </button>
+            </div>
           </div>
+
+          {showForm && (
+            <div className="editor editor--top">
+              <div className="editor__title">Pengguna baru</div>
+              <div className="formgrid">
+                <label className="field field--tight">
+                  <span>Email</span>
+                  <input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="nama@gudangos.local" />
+                </label>
+                <label className="field field--tight">
+                  <span>Nama lengkap</span>
+                  <input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="Nama operator" />
+                </label>
+                <label className="field field--tight">
+                  <span>Password awal</span>
+                  <input
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    placeholder="min. 10 karakter, huruf + angka"
+                  />
+                </label>
+                <label className="field field--tight">
+                  <span>Lingkup gudang</span>
+                  <select value={form.site_id} onChange={(e) => setForm({ ...form, site_id: e.target.value })}>
+                    <option value="">Semua gudang</option>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.code} — {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="field field--tight">
+                <span>Peran</span>
+                <div className="chips chips--wrap">
+                  {roles.map((r) => (
+                    <label key={r.id} className="toggle">
+                      <input
+                        type="checkbox"
+                        checked={form.role_ids.includes(r.id)}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            role_ids: e.target.checked ? [...form.role_ids, r.id] : form.role_ids.filter((x) => x !== r.id),
+                          })
+                        }
+                      />
+                      <span>{r.code}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <label className="toggle toggle--wide">
+                <input type="checkbox" checked={form.must_change} onChange={(e) => setForm({ ...form, must_change: e.target.checked })} />
+                <span>Wajib ganti password saat login pertama</span>
+              </label>
+
+              <div className="row">
+                <button
+                  className="btn btn--primary btn--sm"
+                  type="button"
+                  disabled={creating || form.email.length < 5 || form.full_name.length < 2 || form.password.length < 10 || form.role_ids.length === 0}
+                  onClick={() => void createUser()}
+                >
+                  {creating ? 'Menyimpan…' : 'Simpan pengguna'}
+                </button>
+                <span className="muted small">Minimal satu peran. Password 10 karakter, huruf + angka, tidak memuat email.</span>
+              </div>
+            </div>
+          )}
+
           <table className="table table--compact">
             <thead>
               <tr>
-                <th>Nama</th>
+                <th>Nama / email</th>
                 <th>Peran</th>
                 <th>Lingkup</th>
-                <th />
+                <th>Status</th>
+                <th>Login terakhir</th>
+                <th className="num">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -220,9 +367,9 @@ export function AccessPage({
                     <div className="muted small">{u.email}</div>
                   </td>
                   <td>
-                    {u.assignments.length === 0 && <span className="muted small">tanpa peran</span>}
+                    {u.roles.length === 0 && <span className="muted small">tanpa peran</span>}
                     <div className="chips">
-                      {u.assignments.map((a, i) => (
+                      {u.roles.map((a, i) => (
                         <span key={`${a.role_id}-${i}`} className="chip">
                           {a.role_code}
                         </span>
@@ -230,21 +377,51 @@ export function AccessPage({
                     </div>
                   </td>
                   <td className="small">
-                    {u.assignments.some((a) => !a.site_id) ? 'semua gudang' : u.assignments.map((a) => a.site_code ?? '—').join(', ')}
+                    {u.roles.length === 0
+                      ? '—'
+                      : u.roles.some((a) => !a.site_id)
+                        ? 'semua gudang'
+                        : [...new Set(u.roles.map((a) => a.site_code))].join(', ')}
                   </td>
+                  <td>
+                    <span className={`status status--${u.status === 'ACTIVE' ? 'closed' : 'cancelled'}`}>{u.status}</span>
+                    {u.must_change_password && <span className="tag" style={{ marginLeft: 6 }}>ganti pw</span>}
+                  </td>
+                  <td className="small muted">{u.last_login_at ? fmtDate(u.last_login_at) : 'belum pernah'}</td>
                   <td className="num">
-                    <button
-                      className="btn btn--ghost btn--sm"
-                      type="button"
-                      disabled={!canManage}
-                      onClick={() => {
-                        setOpenUser(u.id);
-                        setDraftRoles(u.assignments.map((a) => a.role_id));
-                        setDraftSite(u.assignments.find((a) => a.site_id)?.site_id ?? '');
-                      }}
-                    >
-                      Ubah
-                    </button>
+                    <div className="row row--end">
+                      <button
+                        className="btn btn--ghost btn--sm"
+                        type="button"
+                        disabled={!canManage}
+                        onClick={() => {
+                          setOpenUser(u.id);
+                          setDraftRoles(u.roles.map((a) => a.role_id));
+                          setDraftSite(u.roles.find((a) => a.site_id)?.site_id ?? '');
+                        }}
+                      >
+                        Peran
+                      </button>
+                      <button
+                        className="btn btn--ghost btn--sm"
+                        type="button"
+                        disabled={!canManage || busyKey === `status:${u.id}`}
+                        onClick={() => void toggleStatus(u)}
+                      >
+                        {u.status === 'ACTIVE' ? 'Nonaktifkan' : 'Aktifkan'}
+                      </button>
+                      <button
+                        className="btn btn--ghost btn--sm"
+                        type="button"
+                        disabled={!canManage}
+                        onClick={() => {
+                          setResetFor(u.id);
+                          setResetPw('');
+                        }}
+                      >
+                        Reset pw
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -289,6 +466,33 @@ export function AccessPage({
                   Batal
                 </button>
               </div>
+            </div>
+          )}
+
+          {resetFor && (
+            <div className="editor">
+              <div className="editor__title">Reset password — {users.find((u) => u.id === resetFor)?.full_name}</div>
+              <div className="row">
+                <input
+                  className="input input--sm"
+                  type="password"
+                  placeholder="Password baru (min. 10, huruf + angka)"
+                  value={resetPw}
+                  onChange={(e) => setResetPw(e.target.value)}
+                />
+                <button
+                  className="btn btn--primary btn--sm"
+                  type="button"
+                  disabled={resetPw.length < 10 || busyKey === `reset:${resetFor}`}
+                  onClick={() => void resetPassword(resetFor)}
+                >
+                  Simpan
+                </button>
+                <button className="btn btn--ghost btn--sm" type="button" onClick={() => setResetFor(null)}>
+                  Batal
+                </button>
+              </div>
+              <p className="muted small">Setelah direset, pengguna wajib mengganti password saat login berikutnya.</p>
             </div>
           )}
         </div>

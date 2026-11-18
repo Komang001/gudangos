@@ -1098,6 +1098,110 @@ paths:
       responses:
         '200': { description: Tersimpan }
         '409': { description: Akan mengunci akun sendiri }
+  /api/v1/users:
+    get:
+      tags: [rbac]
+      summary: Daftar pengguna (status, login terakhir, peran, lingkup gudang)
+      description: Butuh izin rbac.read.
+      responses:
+        '200': { description: Daftar pengguna }
+    post:
+      tags: [rbac]
+      summary: Buat pengguna baru
+      description: |
+        Butuh izin user.manage. Password minimal 10 karakter, harus memuat huruf dan angka,
+        tidak boleh memuat bagian email. Akun bisa langsung diberi peran dan batas gudang.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, full_name, password]
+              properties:
+                email: { type: string, format: email }
+                full_name: { type: string }
+                password: { type: string, description: 'min. 10 karakter, huruf + angka' }
+                status: { type: string, enum: [ACTIVE, SUSPENDED, DISABLED], default: ACTIVE }
+                must_change_password: { type: boolean, default: true }
+                assignments:
+                  type: array
+                  items:
+                    type: object
+                    required: [role_id]
+                    properties:
+                      role_id: { type: string, format: uuid }
+                      site_id: { type: string, format: uuid, nullable: true }
+      responses:
+        '201': { description: Pengguna dibuat }
+        '400': { description: Body tidak valid, password lemah, role/site tidak dikenal }
+        '409': { description: Email sudah dipakai }
+  /api/v1/users/{id}:
+    put:
+      tags: [rbac]
+      summary: Ubah nama atau status akun
+      description: |
+        Butuh izin user.manage. Akun tidak pernah dihapus, hanya dinonaktifkan
+        (SUSPENDED/DISABLED) agar jejak audit dan riwayat tugas tetap utuh.
+        Admin terakhir tidak bisa dinonaktifkan (409 last_admin).
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                full_name: { type: string }
+                status: { type: string, enum: [ACTIVE, SUSPENDED, DISABLED] }
+      responses:
+        '200': { description: Tersimpan }
+        '404': { description: Pengguna tidak ditemukan }
+        '409': { description: Akan menghilangkan admin terakhir }
+  /api/v1/users/{id}/password:
+    post:
+      tags: [rbac]
+      summary: Reset password oleh admin
+      description: Butuh izin user.manage. Pengguna ditandai wajib mengganti password saat login berikutnya.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        '200': { description: Password direset }
+        '400': { description: Password lemah }
+  /api/v1/me/password:
+    post:
+      tags: [auth]
+      summary: Ganti password sendiri
+      description: Wajib menyertakan password lama. Dipakai setelah admin mereset akun.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string }
+      responses:
+        '200': { description: Password diganti }
+        '403': { description: Password lama salah }
+        '400': { description: Password baru lemah atau sama dengan yang lama }
 components:
   securitySchemes:
     bearerAuth:
