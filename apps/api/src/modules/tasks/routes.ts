@@ -8,6 +8,9 @@ const completeSchema = z.object({
   to_location_id: z.string().uuid().optional(),
   note: z.string().optional(),
   client_txn_id: z.string().optional(),
+  scanned_location: z.string().max(64).optional(),
+  scanned_item: z.string().max(64).optional(),
+  scanned_serial: z.string().max(64).optional(),
 });
 
 export async function taskRoutes(app: FastifyInstance) {

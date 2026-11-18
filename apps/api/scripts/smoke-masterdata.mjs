@@ -146,7 +146,7 @@ const csvItems = [
   'sku,name,category,base_uom,tracking_mode,min_stock,reorder_point',
   `${PREFIX}002,Mur M8,Fastener,PCS,NONE,10,5`,
   `${PREFIX}003,Oli Uji,Fluida,LTR,LOT,5,2`,
-  'MD-001,Baut M8 dari CSV,Fastener,PCS,NONE,30,10',   // upsert barang yang sudah ada
+  `${PREFIX}001,Baut M8 dari CSV,Fastener,PCS,NONE,30,10`,   // upsert barang yang sudah ada
   'MD-004,Satuan Salah,X,ZZZ,NONE,1,1',                 // satuan tidak dikenal
   'MD-005,Pelacakan Salah,X,PCS,ANEh,1,1',              // tracking tidak valid
 ].join('\n');

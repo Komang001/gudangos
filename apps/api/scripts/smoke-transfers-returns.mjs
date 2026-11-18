@@ -248,14 +248,25 @@ if (!serialRow) {
       const alloc = await req('POST', `/api/v1/orders/${order.json.id}/allocate`, admin, {});
       const wave = await req('POST', '/api/v1/waves', admin, { site_id: src.id, order_ids: [order.json.id] });
       const tasks = (
-        await pool.query(`select id::text from task where wave_id = $1 and task_type = 'PICK' order by created_at`, [
-          wave.json.id,
-        ])
+        await pool.query(
+          `select t.id::text, lf.code as from_location, i.sku, i.tracking_mode::text, se.serial_no
+             from task t
+             join item i on i.id = t.item_id
+             left join location lf on lf.id = t.from_location_id
+             left join serial se on se.id = t.serial_id
+            where t.wave_id = $1 and t.task_type = 'PICK'
+            order by t.created_at`,
+          [wave.json.wave_id ?? wave.json.id],
+        )
       ).rows;
 
       for (const task of tasks) {
         await req('POST', `/api/v1/tasks/${task.id}/claim`, admin, {});
-        await req('POST', `/api/v1/tasks/${task.id}/complete`, admin, {});
+        await req('POST', `/api/v1/tasks/${task.id}/complete`, admin, {
+          scanned_location: task.from_location,
+          scanned_item: task.sku,
+          ...(task.serial_no ? { scanned_serial: task.serial_no } : {}),
+        });
       }
 
       const ship = await req('POST', '/api/v1/shipments', admin, { site_id: src.id, order_ids: [order.json.id] });

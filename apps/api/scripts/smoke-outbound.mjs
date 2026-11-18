@@ -145,10 +145,36 @@ console.table(
 const picks = await call('GET', '/api/v1/tasks?status=OPEN&type=PICK', null, token);
 step('9. antrean picking'); console.log('jumlah task:', picks.json.data.length);
 let picked = 0;
+let scanChecked = false;
 for (const t of picks.json.data) {
   const claim = await call('POST', `/api/v1/tasks/${t.id}/claim`, {}, token);
   must(claim.status === 200, `claim pick ${t.id}`, claim.json);
-  const done = await call('POST', `/api/v1/tasks/${t.id}/complete`, {}, token);
+
+  const scans = {
+    scanned_location: t.from_location,
+    scanned_item: t.sku,
+    ...(t.tracking_mode === 'SERIAL' || t.tracking_mode === 'LOT_SERIAL' ? { scanned_serial: t.identity } : {}),
+  };
+
+  if (!scanChecked) {
+    // Verifikasi scan ditegakkan server: tanpa scan, salah bin, dan salah unit harus ditolak.
+    const noScan = await call('POST', `/api/v1/tasks/${t.id}/complete`, {}, token);
+    must(noScan.status === 400 && noScan.json?.error?.code === 'scan_required', 'pick tanpa scan ditolak', noScan.json);
+
+    const wrongBin = await call('POST', `/api/v1/tasks/${t.id}/complete`, { ...scans, scanned_location: 'BIN-SALAH' }, token);
+    must(wrongBin.status === 409 && wrongBin.json?.error?.code === 'wrong_location', 'scan bin salah ditolak', wrongBin.json);
+
+    const wrongItem = await call('POST', `/api/v1/tasks/${t.id}/complete`, { ...scans, scanned_item: 'BRG-SALAH' }, token);
+    must(wrongItem.status === 409 && wrongItem.json?.error?.code === 'wrong_item', 'scan barang salah ditolak', wrongItem.json);
+
+    if (scans.scanned_serial) {
+      const wrongSerial = await call('POST', `/api/v1/tasks/${t.id}/complete`, { ...scans, scanned_serial: 'SN-SALAH' }, token);
+      must(wrongSerial.status === 409 && wrongSerial.json?.error?.code === 'wrong_serial', 'scan seri salah ditolak', wrongSerial.json);
+    }
+    scanChecked = true;
+  }
+
+  const done = await call('POST', `/api/v1/tasks/${t.id}/complete`, scans, token);
   must(done.status === 200, `complete pick ${t.id}`, done.json);
   picked += 1;
 }

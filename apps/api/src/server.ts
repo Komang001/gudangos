@@ -18,6 +18,7 @@ import { masterDataRoutes } from './modules/masterdata/routes.ts';
 import { labelRoutes } from './modules/labels/routes.ts';
 import { transferRoutes } from './modules/transfers/routes.ts';
 import { returnRoutes } from './modules/returns/routes.ts';
+import { quarantineRoutes } from './modules/quarantine/routes.ts';
 import { staticRoutes } from './static.ts';
 
 const app = Fastify({
@@ -83,6 +84,7 @@ app.register(masterDataRoutes);
 app.register(labelRoutes);
 app.register(transferRoutes);
 app.register(returnRoutes);
+app.register(quarantineRoutes);
 
 // PWA operator: dilayani dari origin yang sama supaya tidak ada masalah CORS/preflight di lapangan.
 app.register(staticRoutes);

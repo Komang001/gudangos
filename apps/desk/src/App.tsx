@@ -5,8 +5,9 @@ import { api, ApiError, clearSession, fmtDate, fmtNum, getUser, getToken, login,
 import { AccessPage } from './AccessPage';
 import { MasterPage } from './MasterPage';
 import { MovementPage } from './MovementPage';
+import { QuarantinePage } from './QuarantinePage';
 
-type Page = 'ringkasan' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'akses';
+type Page = 'ringkasan' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'akses';
 
 const PAGE_TITLE: Record<Page, string> = {
   ringkasan: 'Ringkasan operasi',
@@ -19,6 +20,7 @@ const PAGE_TITLE: Record<Page, string> = {
   slotting: 'Slotting ABC',
   pesanan: 'Pesanan keluar',
   movement: 'Transfer antar gudang & retur',
+  quarantine: 'Karantina & pelepasan QC',
   akses: 'Akses & peran (RBAC)',
 };
 
@@ -161,6 +163,9 @@ export default function App() {
           {can('inventory.read') && (
             <NavItem active={page === 'movement'} onClick={() => setPage('movement')} label="Transfer & retur" />
           )}
+          {can('inventory.read') && (
+            <NavItem active={page === 'quarantine'} onClick={() => setPage('quarantine')} label="Karantina & QC" />
+          )}
           {can('rbac.read') && (
             <NavItem active={page === 'akses'} onClick={() => setPage('akses')} label="Akses & peran" />
           )}
@@ -222,6 +227,9 @@ export default function App() {
           {siteId && page === 'pesanan' && <OrdersPage {...ctx} />}
           {siteId && page === 'movement' && (
             <MovementPage siteId={siteId} sites={sites.data?.data ?? []} can={can} notify={notify} />
+          )}
+          {siteId && page === 'quarantine' && (
+            <QuarantinePage siteId={siteId} canRelease={can('inventory.adjust.approve')} notify={notify} />
           )}
           {siteId && page === 'akses' && <AccessSection notify={notify} canManage={can('user.manage')} />}
         </section>

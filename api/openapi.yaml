@@ -376,6 +376,12 @@ paths:
         Untuk PUTAWAY: stok keluar dari lokasi transit, masuk ke bin tujuan,
         posisi unit serial diperbarui, dan waktu kerja tercatat untuk labor metric.
         `client_txn_id` membuat pengiriman ulang dari perangkat offline aman (idempoten).
+
+        Untuk PICK: operator WAJIB mengirim hasil scan fisik. Server menolak bila
+        `scanned_location` tidak sama dengan bin asal (`wrong_location`),
+        `scanned_item` bukan SKU/barcode barang tugas (`wrong_item`), atau
+        `scanned_serial` berbeda dari nomor seri yang dialokasikan (`wrong_serial`).
+        Scan yang tidak dikirim dijawab 400 `scan_required`.
       parameters:
         - $ref: '#/components/parameters/IdPath'
       requestBody:
@@ -387,6 +393,9 @@ paths:
                 to_location_id: { type: string, format: uuid }
                 note: { type: string }
                 client_txn_id: { type: string }
+                scanned_location: { type: string, description: 'hasil scan kode bin asal (wajib untuk PICK)' }
+                scanned_item: { type: string, description: 'hasil scan barcode/SKU (wajib untuk PICK)' }
+                scanned_serial: { type: string, description: 'hasil scan nomor seri (wajib bila unit berseri)' }
       responses:
         '200':
           description: Selesai
@@ -1560,6 +1569,51 @@ paths:
       responses:
         '200': { description: '{ status: CLOSED, stocked_lines, scrapped_lines }' }
         '409': { description: Retur sudah diterima }
+  /api/v1/quarantine:
+    get:
+      tags: [movement]
+      summary: Stok yang ditahan (HOLD / QUARANTINE / DAMAGED)
+      description: Stok ini tidak bisa dialokasikan karena alokasi hanya membaca quality GOOD.
+      parameters:
+        - in: query
+          name: site_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: quality
+          schema: { type: string, enum: [HOLD, QUARANTINE, DAMAGED] }
+      responses:
+        '200': { description: '{ data, total_qty_by_quality }' }
+  /api/v1/quarantine/release:
+    post:
+      tags: [movement]
+      summary: Lepas ke stok normal atau musnahkan
+      description: |
+        Butuh izin inventory.adjust.approve (operator lapangan tidak boleh).
+        RELEASE memindahkan stok ke bin tujuan dengan quality GOOD sehingga bisa dialokasikan lagi.
+        SCRAP mengurangi stok dan menandai serial SCRAPPED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, item_id, location_id, quality, qty, action]
+              properties:
+                site_id: { type: string, format: uuid }
+                item_id: { type: string, format: uuid }
+                location_id: { type: string, format: uuid }
+                quality: { type: string, enum: [HOLD, QUARANTINE, DAMAGED] }
+                lot_id: { type: string, format: uuid, nullable: true }
+                serial_id: { type: string, format: uuid, nullable: true }
+                qty: { type: number }
+                action: { type: string, enum: [RELEASE, SCRAP] }
+                to_location_id: { type: string, format: uuid, nullable: true, description: wajib untuk RELEASE }
+                note: { type: string }
+      responses:
+        '200': { description: '{ action, qty, quality, serial_no, to_location_id }' }
+        '400': { description: Bin tujuan tidak ada / barang berseri tanpa serial_id }
+        '404': { description: Saldo karantina tidak ditemukan }
+        '409': { description: Qty melebihi saldo karantina }
 components:
   securitySchemes:
     bearerAuth:

@@ -6,7 +6,13 @@ export type CompleteTaskBody = {
   to_location_id?: string;
   note?: string;
   client_txn_id?: string;
+  /** Hasil scan fisik operator — diverifikasi di server, bukan hanya di layar. */
+  scanned_location?: string;
+  scanned_item?: string;
+  scanned_serial?: string;
 };
+
+const norm = (v: string | null | undefined) => (v ?? '').trim().toUpperCase();
 
 export type CompleteTaskActor = {
   tenantId: string;
@@ -125,6 +131,65 @@ export async function completeTaskInTx(
       throw new HttpError(409, 'Data tugas picking tidak lengkap', 'invalid_task');
     }
     const qty = Number(task.qty);
+
+    // --- Verifikasi scan fisik -------------------------------------------------
+    // Tiga kode harus cocok dengan tugas; kalau tidak, barang salah bisa terkirim.
+    const trust = await c.query<{
+      sku: string; from_code: string | null; serial_no: string | null; barcodes: string[] | null;
+    }>(
+      `select i.sku,
+              fl.code as from_code,
+              se.serial_no,
+              (select array_agg(b.barcode) from item_barcode b where b.item_id = i.id) as barcodes
+         from task t
+         join item i on i.id = t.item_id
+         left join location fl on fl.id = t.from_location_id
+         left join serial se on se.id = t.serial_id
+        where t.id = $1`,
+      [taskId],
+    );
+    const expected = trust.rows[0];
+    if (!expected) throw new HttpError(409, 'Data barang untuk verifikasi tidak ditemukan', 'invalid_task');
+
+    if (!body.scanned_location) {
+      throw new HttpError(400, 'Scan bin asal wajib sebelum menyelesaikan picking', 'scan_required');
+    }
+    if (norm(body.scanned_location) !== norm(expected.from_code)) {
+      throw new HttpError(
+        409,
+        `Bin tidak cocok. Anda scan ${body.scanned_location}, seharusnya ${expected.from_code}`,
+        'wrong_location',
+        { expected: expected.from_code, scanned: body.scanned_location },
+      );
+    }
+
+    if (!body.scanned_item) {
+      throw new HttpError(400, 'Scan barcode barang wajib sebelum menyelesaikan picking', 'scan_required');
+    }
+    const itemCodes = new Set([norm(expected.sku), ...(expected.barcodes ?? []).map((b) => norm(b))]);
+    if (!itemCodes.has(norm(body.scanned_item))) {
+      throw new HttpError(
+        409,
+        `Barang tidak cocok. Anda scan ${body.scanned_item}, seharusnya ${expected.sku}`,
+        'wrong_item',
+        { expected: expected.sku, scanned: body.scanned_item },
+      );
+    }
+
+    if (expected.serial_no) {
+      if (!body.scanned_serial) {
+        throw new HttpError(400, 'Barang berseri: scan nomor seri wajib dilakukan', 'scan_required');
+      }
+      if (norm(body.scanned_serial) !== norm(expected.serial_no)) {
+        throw new HttpError(
+          409,
+          `Nomor seri tidak cocok. Anda scan ${body.scanned_serial}, seharusnya ${expected.serial_no}`,
+          'wrong_serial',
+          { expected: expected.serial_no, scanned: body.scanned_serial },
+        );
+      }
+    }
+    // --------------------------------------------------------------------------
 
     // Reservasi dilepas bersamaan dengan barang keluar dari bin, agar qty_reserved tidak menggantung.
     await c.query(

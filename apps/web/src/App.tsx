@@ -398,13 +398,25 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
       ];
     }
     if (task.task_type === 'PICK') {
-      return [
+      const steps = [
         { key: 'src', label: 'Scan bin asal', hint: `Ambil dari ${task.from_location}`, expected: [task.from_location] },
         { key: 'item', label: 'Scan barang', hint: `${task.sku} — ${task.name ?? ''}`, expected: itemCodes },
       ];
+      if (task.serial_no) {
+        steps.push({
+          key: 'serial',
+          label: 'Scan nomor seri',
+          hint: `Harus unit yang dialokasikan: ${task.serial_no}`,
+          expected: [task.serial_no],
+        });
+      }
+      return steps;
     }
     return [];
   }, [task]);
+
+  // Hasil scan fisik per langkah, dikirim ke server untuk diverifikasi ulang.
+  const [scans, setScans] = useState<Record<string, string>>({});
 
   async function claim() {
     setBusy(true);
@@ -429,7 +441,13 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
       if (!online) throw new TypeError('offline');
       await api(`/api/v1/tasks/${id}/complete`, {
         method: 'POST',
-        body: JSON.stringify({ note: note || undefined, client_txn_id: txn }),
+        body: JSON.stringify({
+          note: note || undefined,
+          client_txn_id: txn,
+          scanned_location: scans.src,
+          scanned_item: scans.item,
+          scanned_serial: scans.serial,
+        }),
       });
       notify('ok', 'Tugas selesai');
       await refreshQueue();
@@ -439,7 +457,13 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
         await enqueue({
           id: txn,
           type: 'TASK_COMPLETE',
-          payload: { task_id: id, note: note || undefined },
+          payload: {
+            task_id: id,
+            note: note || undefined,
+            scanned_location: scans.src,
+            scanned_item: scans.item,
+            scanned_serial: scans.serial,
+          },
           label: `${TYPE_LABEL[task.task_type] ?? task.task_type} ${task.sku ?? ''}`,
         });
         notify('ok', 'Tersimpan offline — akan dikirim otomatis');
@@ -523,7 +547,10 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
                 hint={active.hint}
                 expected={active.expected}
                 autoFocus
-                onValid={() => setStep((s) => s + 1)}
+                onValid={(value) => {
+                  setScans((prev) => ({ ...prev, [active.key]: value }));
+                  setStep((s) => s + 1);
+                }}
               />
             </div>
           )}
@@ -540,7 +567,14 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
             </>
           )}
 
-          <button className="btn btn--ghost" onClick={() => setStep(0)} type="button">
+          <button
+            className="btn btn--ghost"
+            onClick={() => {
+              setStep(0);
+              setScans({});
+            }}
+            type="button"
+          >
             Ulangi scan
           </button>
         </div>

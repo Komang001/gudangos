@@ -387,6 +387,45 @@ node scripts/smoke-all.mjs                               # 9 suite berurutan
 
 `smoke-transfers-returns.mjs` menguji hal-hal yang mudah salah: transfer batal tidak boleh menggerakkan stok, stok kurang ditolak tanpa mengubah apa pun (rollback), retur tidak bisa diterima dua kali, `DAMAGED` terpisah dari `GOOD`, `SCRAP` tidak menambah stok, dan **unit berserial dikirim dulu lewat outbound sungguhan** lalu diretur sampai statusnya kembali `IN_STOCK`.
 
+## Verifikasi scan saat picking (anti salah kirim)
+
+Untuk gudang barang bernilai tinggi, salah ambil unit = salah kirim = retur + komplain. Karena itu operasi PICK **tidak bisa diselesaikan tanpa scan fisik**, dan verifikasinya di server — bukan hanya di layar.
+
+| Yang discan | Dicocokkan dengan | Kalau salah |
+|---|---|---|
+| Kode bin asal | `location.code` pada tugas | `409 wrong_location` |
+| Barcode barang | SKU atau salah satu barcode barang | `409 wrong_item` |
+| Nomor seri | nomor seri yang dialokasikan | `409 wrong_serial` |
+| tidak mengirim scan | — | `400 scan_required` |
+
+Pesan errornya menyebut apa yang Anda scan dan apa yang seharusnya, jadi operator bisa langsung memperbaiki tanpa menebak.
+
+- Di PWA, langkah scan muncul berurutan: **bin → barang → nomor seri** (langkah seri hanya muncul untuk barang berseri). Barang yang salah ditolak di layar sebelum tombol selesai aktif.
+- Hasil scan ikut terkirim saat menyelesaikan tugas, **termasuk lewat antrean offline** (`/sync/batch`), jadi jalur offline tidak bisa dipakai untuk melewati verifikasi.
+- Untuk PUTAWAY/REPLENISH verifikasi scan belum diwajibkan (barang sudah di lokasi transit yang dikendalikan sistem).
+
+## Karantina & pelepasan QC
+
+Stok `HOLD` / `QUARANTINE` / `DAMAGED` tidak bisa dialokasikan karena alokasi hanya membaca `quality = 'GOOD'`. Menu **Karantina & QC** di `/desk` menampilkan semua stok yang ditahan, lalu memutuskan:
+
+| Aksi | Akibat |
+|---|---|
+| **Lepas ke stok** | stok pindah ke bin tujuan dengan quality `GOOD` → bisa dijual lagi; serial kembali `IN_STOCK` |
+| **Musnahkan** | stok berkurang (mutasi `ADJUST`), serial menjadi `SCRAPPED` |
+
+Keduanya butuh izin `inventory.adjust.approve` — operator lapangan ditolak 403, karena ini titik kontrol yang menentukan nilai persediaan.
+
+Endpoint: `GET /api/v1/quarantine`, `POST /api/v1/quarantine/release`.
+
+### Verifikasi
+
+```bash
+node apps/api/scripts/smoke-quarantine.mjs                # 21 asersi
+"C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-quarantine.py
+```
+
+`smoke-quarantine.mjs` membuktikan: stok karantina benar-benar tidak bisa dialokasikan (bukan hanya disembunyikan), pelepasan sebagian menyisakan qty yang benar, pemusnahan mengurangi stok, unit berseri yang diretur rusak bisa diperbaiki statusnya, dan operator tanpa izin ditolak.
+
 ## Dashboard supervisor (desktop)
 
 Aplikasi terpisah untuk supervisor/manager: **http://127.0.0.1:8080/desk** (login `supervisor@gudangos.local` / `Super#12345`).
