@@ -21,10 +21,11 @@ export async function itemRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'item.read');
-      const query = req.query as { q?: string; limit?: string; offset?: string };
+      const query = req.query as { q?: string; limit?: string; offset?: string; active?: string };
       const limit = Math.min(Number(query.limit ?? 50), 200);
       const offset = Number(query.offset ?? 0);
       const search = query.q ? `%${query.q}%` : null;
+      const activeOnly = query.active === 'true' ? true : query.active === 'false' ? false : null;
       const rows = await q(
         `select i.id::text, i.sku, i.name, i.category, i.tracking_mode, i.base_uom,
                 i.min_stock, i.reorder_point, i.is_active,
@@ -32,13 +33,17 @@ export async function itemRoutes(app: FastifyInstance) {
            from item i
           where i.tenant_id = $1
             and ($2::text is null or i.sku ilike $2 or i.name ilike $2)
+            and ($5::boolean is null or i.is_active = $5::boolean)
           order by i.sku
           limit $3 offset $4`,
-        [ctx.tid, search, limit, offset],
+        [ctx.tid, search, limit, offset, activeOnly],
       );
       const total = await q1<{ count: string }>(
-        `select count(*)::text from item where tenant_id = $1 and ($2::text is null or sku ilike $2 or name ilike $2)`,
-        [ctx.tid, search],
+        `select count(*)::text from item
+          where tenant_id = $1
+            and ($2::text is null or sku ilike $2 or name ilike $2)
+            and ($3::boolean is null or is_active = $3::boolean)`,
+        [ctx.tid, search, activeOnly],
       );
       return reply.send({ data: rows, total: Number(total?.count ?? 0), limit, offset });
     } catch (err) {

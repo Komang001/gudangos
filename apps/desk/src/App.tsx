@@ -4,8 +4,9 @@ import { api, ApiError, clearSession, fmtDate, fmtNum, getUser, getToken, login,
 
 import { AccessPage } from './AccessPage';
 import { MasterPage } from './MasterPage';
+import { MovementPage } from './MovementPage';
 
-type Page = 'ringkasan' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'akses';
+type Page = 'ringkasan' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'akses';
 
 const PAGE_TITLE: Record<Page, string> = {
   ringkasan: 'Ringkasan operasi',
@@ -17,6 +18,7 @@ const PAGE_TITLE: Record<Page, string> = {
   kedaluwarsa: 'Kedaluwarsa & FEFO',
   slotting: 'Slotting ABC',
   pesanan: 'Pesanan keluar',
+  movement: 'Transfer antar gudang & retur',
   akses: 'Akses & peran (RBAC)',
 };
 
@@ -156,6 +158,9 @@ export default function App() {
           <NavItem active={page === 'kedaluwarsa'} onClick={() => setPage('kedaluwarsa')} label="Kedaluwarsa" />
           <NavItem active={page === 'slotting'} onClick={() => setPage('slotting')} label="Slotting ABC" />
           <NavItem active={page === 'pesanan'} onClick={() => setPage('pesanan')} label="Pesanan" />
+          {can('inventory.read') && (
+            <NavItem active={page === 'movement'} onClick={() => setPage('movement')} label="Transfer & retur" />
+          )}
           {can('rbac.read') && (
             <NavItem active={page === 'akses'} onClick={() => setPage('akses')} label="Akses & peran" />
           )}
@@ -215,6 +220,9 @@ export default function App() {
           {siteId && page === 'kedaluwarsa' && <ExpiryPage {...ctx} />}
           {siteId && page === 'slotting' && <SlottingPage {...ctx} />}
           {siteId && page === 'pesanan' && <OrdersPage {...ctx} />}
+          {siteId && page === 'movement' && (
+            <MovementPage siteId={siteId} sites={sites.data?.data ?? []} can={can} notify={notify} />
+          )}
           {siteId && page === 'akses' && <AccessSection notify={notify} canManage={can('user.manage')} />}
         </section>
       </main>

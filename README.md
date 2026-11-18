@@ -342,6 +342,51 @@ node apps/api/scripts/smoke-masterdata.mjs                       # 41 asersi
 
 `ui-check-master.py` membuktikan alur nyata di browser: tambah barang → ubah → buat zona & bin → import CSV (1 sukses, 1 gagal) → buka popup label dan memastikan SVG barcode benar-benar ada.
 
+## Transfer antar gudang & retur pelanggan
+
+Menu **Transfer & retur** di `/desk` (butuh `inventory.read`).
+
+### Transfer dua langkah — stok tidak pernah "hilang"
+
+```
+DRAFT ──send──► IN_PROGRESS ──receive──► CLOSED
+        │            │
+        │            └─ stok ada di bin TRANSIT-01 gudang tujuan (bukan di udara)
+        └─ keluar dari bin asal, tercatat di stock_ledger
+```
+
+| Langkah | Efek |
+|---|---|
+| Buat (`POST /transfers`) | dokumen `TRF-YYYY-NNNNNN`, status `DRAFT`, belum menyentuh stok |
+| Kirim (`POST /transfers/{id}/send`) | ledger `TRANSFER` keluar dari bin asal + masuk bin transit gudang tujuan, status `IN_PROGRESS` |
+| Terima (`POST /transfers/{id}/receive` dengan `to_location_id`) | ledger `TRANSFER` keluar dari transit + masuk bin tujuan, status `CLOSED` |
+| Batal (`POST /transfers/{id}/cancel`) | hanya untuk `DRAFT` |
+
+Bin transit (`TRANSIT-01`) dibuat otomatis untuk setiap gudang oleh migrasi 0008, jadi kalau barang hilang di perjalanan selisihnya kelihatan sebagai saldo di bin transit — bukan angka hilang tanpa jejak. Izin: `transfer.execute` (ADMIN, SUPERVISOR).
+
+### Retur pelanggan (RMA) dengan kondisi barang
+
+| Kondisi | Perlakuan |
+|---|---|
+| `GOOD` | masuk stok normal (bisa dialokasikan) |
+| `HOLD` / `QUARANTINE` | masuk stok dengan quality tersebut — tidak bisa dialokasikan sampai dilepas |
+| `DAMAGED` | masuk sebagai barang rusak di bin karantina |
+| `SCRAP` | **tidak menambah stok sama sekali**; serial ditandai `SCRAPPED` |
+
+Aturan yang ditegakkan saat membuat retur: barang berserial wajib menyebut `serial_no` (harus sudah terdaftar) dengan qty 1 per baris; bin tujuan wajib untuk semua kondisi kecuali `SCRAP`; bin harus milik gudang retur. Saat diterima, status serial menyesuaikan kondisi (`GOOD` → `IN_STOCK`, `DAMAGED` → `DAMAGED`, lainnya → `RETURNED`). Izin: `return.execute` (ADMIN, SUPERVISOR, RECEIVER).
+
+Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/returns/{id}/receive`.
+
+### Verifikasi
+
+```bash
+node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
+node scripts/smoke-all.mjs                               # 9 suite berurutan
+"C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
+```
+
+`smoke-transfers-returns.mjs` menguji hal-hal yang mudah salah: transfer batal tidak boleh menggerakkan stok, stok kurang ditolak tanpa mengubah apa pun (rollback), retur tidak bisa diterima dua kali, `DAMAGED` terpisah dari `GOOD`, `SCRAP` tidak menambah stok, dan **unit berserial dikirim dulu lewat outbound sungguhan** lalu diretur sampai statusnya kembali `IN_STOCK`.
+
 ## Dashboard supervisor (desktop)
 
 Aplikasi terpisah untuk supervisor/manager: **http://127.0.0.1:8080/desk** (login `supervisor@gudangos.local` / `Super#12345`).

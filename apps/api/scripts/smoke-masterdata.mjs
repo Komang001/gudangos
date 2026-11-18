@@ -9,7 +9,9 @@ import pg from 'pg';
 
 const BASE = process.env.API_BASE ?? 'http://127.0.0.1:8080';
 const DB = process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:55432/gudangos';
-const PREFIX = 'MD-';
+// Prefix unik per run supaya tes tidak bentrok dengan sisa data uji sebelumnya
+// (sebagian barang/bin tidak bisa dihapus karena ledger bersifat append-only).
+const PREFIX = `MD${Date.now().toString(36).slice(-4).toUpperCase()}-`;
 
 let pass = 0;
 let fail = 0;
@@ -69,10 +71,10 @@ async function purge() {
     await soft(`delete from item where id = any($1::uuid[])`, [ids]);
     await soft(`update item set is_active = false where id = any($1::uuid[])`, [ids]);
   }
-  await soft(`delete from location where code like $1`, [`${PREFIX}%`]);
-  await soft(`delete from zone where code like $1`, [`${PREFIX}%`]);
-  await soft(`delete from supplier where code like $1`, [`${PREFIX}%`]);
-  await soft(`delete from customer where code like $1`, [`${PREFIX}%`]);
+  await soft(`delete from location where code like 'MD%'`, []);
+  await soft(`delete from zone where code like 'MD%'`, []);
+  await soft(`delete from supplier where code like 'MD%'`, []);
+  await soft(`delete from customer where code like 'MD%'`, []);
 }
 
 await purge();

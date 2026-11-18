@@ -22,6 +22,7 @@ tags:
   - name: rbac
   - name: masterdata
   - name: labels
+  - name: movement
   - name: tasking
 security:
   - bearerAuth: []
@@ -1404,6 +1405,161 @@ paths:
       responses:
         '200': { description: HTML siap cetak }
         '400': { description: ids tidak valid }
+  /api/v1/transfers:
+    get:
+      tags: [movement]
+      summary: Daftar transfer antar gudang
+      parameters:
+        - in: query
+          name: site_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: status
+          schema: { type: string, enum: [DRAFT, IN_PROGRESS, CLOSED, CANCELLED] }
+      responses:
+        '200': { description: Daftar transfer }
+    post:
+      tags: [movement]
+      summary: Buat dokumen transfer (belum menggerakkan stok)
+      description: Butuh izin transfer.execute. Stok baru berpindah saat dikirim.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from_site_id, to_site_id, lines]
+              properties:
+                from_site_id: { type: string, format: uuid }
+                to_site_id: { type: string, format: uuid }
+                note: { type: string }
+                lines:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [item_id, from_location_id, qty]
+                    properties:
+                      item_id: { type: string, format: uuid }
+                      from_location_id: { type: string, format: uuid }
+                      lot_id: { type: string, format: uuid, nullable: true }
+                      qty: { type: number }
+      responses:
+        '201': { description: '{ id, transfer_no, status: DRAFT, lines }' }
+        '400': { description: Gudang sama / bin bukan milik gudang asal }
+  /api/v1/transfers/{id}:
+    get:
+      tags: [movement]
+      summary: Detail transfer + baris
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Detail transfer }
+        '404': { description: Tidak ditemukan }
+  /api/v1/transfers/{id}/send:
+    post:
+      tags: [movement]
+      summary: Kirim transfer (stok keluar bin asal, masuk bin transit gudang tujuan)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: '{ status: IN_PROGRESS, moved_lines }' }
+        '409': { description: Status bukan DRAFT / stok tidak cukup (rollback) }
+  /api/v1/transfers/{id}/receive:
+    post:
+      tags: [movement]
+      summary: Terima transfer di gudang tujuan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to_location_id]
+              properties:
+                to_location_id: { type: string, format: uuid }
+      responses:
+        '200': { description: '{ status: CLOSED, received_lines }' }
+        '409': { description: Status bukan IN_PROGRESS }
+  /api/v1/transfers/{id}/cancel:
+    post:
+      tags: [movement]
+      summary: Batalkan transfer (hanya status DRAFT)
+      responses:
+        '200': { description: '{ status: CANCELLED }' }
+        '409': { description: Bukan DRAFT }
+  /api/v1/returns:
+    get:
+      tags: [movement]
+      summary: Daftar retur pelanggan
+      responses:
+        '200': { description: Daftar retur }
+    post:
+      tags: [movement]
+      summary: Catat retur pelanggan (RMA)
+      description: |
+        Butuh izin return.execute. Barang berserial wajib menyebut serial_no (qty 1 per baris).
+        Bin tujuan wajib untuk semua kondisi kecuali SCRAP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, lines]
+              properties:
+                site_id: { type: string, format: uuid }
+                customer_id: { type: string, format: uuid, nullable: true }
+                order_id: { type: string, format: uuid, nullable: true }
+                reason: { type: string }
+                lines:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [item_id, qty]
+                    properties:
+                      item_id: { type: string, format: uuid }
+                      qty: { type: number }
+                      condition: { type: string, enum: [GOOD, HOLD, QUARANTINE, DAMAGED, SCRAP] }
+                      location_id: { type: string, format: uuid, nullable: true }
+                      lot_no: { type: string, nullable: true }
+                      serial_no: { type: string, nullable: true }
+      responses:
+        '201': { description: '{ id, return_no, status: DRAFT, lines }' }
+        '400': { description: serial tidak disebut / bin tidak ada / qty serial bukan 1 }
+        '404': { description: Nomor seri tidak terdaftar }
+  /api/v1/returns/{id}:
+    get:
+      tags: [movement]
+      summary: Detail retur + baris
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Detail retur }
+  /api/v1/returns/{id}/receive:
+    post:
+      tags: [movement]
+      summary: Terima retur (stok masuk sesuai kondisi, serial diperbarui)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                default_location_id: { type: string, format: uuid, nullable: true }
+      responses:
+        '200': { description: '{ status: CLOSED, stocked_lines, scrapped_lines }' }
+        '409': { description: Retur sudah diterima }
 components:
   securitySchemes:
     bearerAuth:

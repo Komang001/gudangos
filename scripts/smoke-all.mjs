@@ -1,0 +1,59 @@
+#!/usr/bin/env node
+/**
+ * Jalankan SEMUA smoke test dalam urutan yang benar.
+ *
+ * Urutan penting: sebagian tes memakai stok yang dibuat tes sebelumnya
+ * (inbound membuat stok, transfer memindahkan sebagian, outbound menghabiskan).
+ *
+ *   node scripts/smoke-all.mjs                     # default: http://127.0.0.1:8080 (DB dev)
+ *   API_BASE=http://127.0.0.1:8090 DATABASE_URL=postgres://... node scripts/smoke-all.mjs
+ *
+ * Untuk hasil paling bersih, arahkan ke database kosong:
+ *   createdb gudangos_test; migrasi 0001..0008; seed-demo-users; lalu jalankan skrip ini.
+ */
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const apiBase = process.env.API_BASE ?? 'http://127.0.0.1:8080';
+
+const suites = [
+  ['smoke-flow', 'inbound: terima barang, putaway, selesaikan task'],
+  ['smoke-counting', 'cycle count + approval (butuh stok dari inbound)'],
+  ['smoke-transfers-returns', 'transfer antar gudang + retur pelanggan'],
+  ['smoke-outbound', 'alokasi, wave picking, shipment'],
+  ['smoke-sync', 'sinkronisasi offline idempoten'],
+  ['smoke-efficiency', 'replenishment, interleaving, expiry, slotting, KPI'],
+  ['smoke-rbac', 'izin dari database, batas per gudang'],
+  ['smoke-users', 'buat/nonaktifkan pengguna, reset password'],
+  ['smoke-masterdata', 'barang, zona, bin, import CSV, label barcode'],
+];
+
+console.log(`Menjalankan ${suites.length} smoke test terhadap ${apiBase}\n`);
+
+const results = [];
+for (const [name, description] of suites) {
+  const started = Date.now();
+  const res = spawnSync(process.execPath, [`apps/api/scripts/${name}.mjs`], {
+    cwd: root,
+    env: { ...process.env, API_BASE: apiBase },
+    encoding: 'utf8',
+  });
+  const ok = res.status === 0;
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  const assertions = (res.stdout ?? '').match(/^\s+ok /gm)?.length ?? 0;
+  results.push({ name, ok, assertions, seconds });
+  const assertionText = assertions ? `${String(assertions).padStart(3)} asersi` : '  skenario';
+  console.log(`${ok ? 'LULUS' : 'GAGAL'}  ${name.padEnd(26)} ${assertionText}  ${seconds}s  — ${description}`);
+  if (!ok) {
+    const failing = (res.stdout ?? '').split('\n').filter((l) => l.includes('FAIL')).slice(0, 5);
+    for (const line of failing) console.log(`       ${line.trim()}`);
+    if (!failing.length) console.log(`       ${(res.stderr ?? '').split('\n').slice(-3).join(' ')}`);
+  }
+}
+
+const failed = results.filter((r) => !r.ok);
+const totalAssertions = results.reduce((s, r) => s + r.assertions, 0);
+console.log(`\n${failed.length === 0 ? 'SEMUA LULUS' : `${failed.length} GAGAL`} — ${results.length - failed.length}/${results.length} suite, ${totalAssertions} asersi`);
+process.exit(failed.length === 0 ? 0 : 1);

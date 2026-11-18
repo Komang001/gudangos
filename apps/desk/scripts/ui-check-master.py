@@ -7,6 +7,7 @@ Pakai:
   C:\\IndustrialProgrammer\\DispatchAssistant\\.venv\\Scripts\\python.exe apps/desk/scripts/ui-check-master.py
 """
 import json
+import time
 import os
 import subprocess
 import sys
@@ -21,7 +22,9 @@ OUT = Path(os.environ.get("UI_OUT", ".local/screens/master")).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 PSQL = r"C:\IndustrialProgrammer\gudangos\.local\pgsql\bin\psql.exe"
 
-SKU = "UI-MD-01"
+import time
+
+SKU = f"UI-MD-{int(time.time()) % 100000}"  # unik per run: barang uji tidak selalu bisa dihapus (ledger append-only)
 errors: list[str] = []
 
 

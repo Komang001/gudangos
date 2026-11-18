@@ -45,7 +45,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const limit = Math.min(Number(query.limit ?? 100), 500);
       assertSiteAccess(ctx, query.site_id);
       const rows = await q(
-        `select v.item_id::text, v.qty, v.qty_reserved, v.qty_available, v.quality,
+        `select v.item_id::text, v.location_id::text as location_id, v.lot_id::text as lot_id,
+                v.qty, v.qty_reserved, v.qty_available, v.quality,
                 l.code as location_code, z.code as zone_code, lo.lot_no, lo.expiry_date,
                 s.serial_no, i.sku, i.name
            from v_inventory_available v

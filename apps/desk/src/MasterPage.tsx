@@ -365,7 +365,14 @@ export function MasterPage({
                 {items.map((it) => (
                   <tr key={it.id} className={editingItem === it.id ? 'row--on' : ''}>
                     <td className="mono">{it.sku}</td>
-                    <td>{it.name}</td>
+                    <td>
+                      {it.name}
+                      {!it.is_active && (
+                        <span className="tag" style={{ marginLeft: 6 }}>
+                          nonaktif
+                        </span>
+                      )}
+                    </td>
                     <td>{it.category ?? '—'}</td>
                     <td>
                       <span className="tag">{it.tracking_mode}</span>

@@ -70,7 +70,13 @@ const roles = await req('GET', '/api/v1/rbac/roles', admin);
 const roleList = roles.json?.data ?? [];
 const roleByCode = Object.fromEntries(roleList.map((r) => [r.code, r]));
 check('5 role sistem ada', ['ADMIN', 'SUPERVISOR', 'RECEIVER', 'PICKER', 'AUDITOR'].every((c) => roleByCode[c]));
-check('ADMIN 19 izin', roleByCode.ADMIN?.permission_count === 19, String(roleByCode.ADMIN?.permission_count));
+const permList = await req('GET', '/api/v1/rbac/permissions', admin);
+const totalPerms = permList.json?.total ?? 0;
+check(
+  `ADMIN memegang semua izin (${totalPerms})`,
+  roleByCode.ADMIN?.permission_count === totalPerms,
+  `${roleByCode.ADMIN?.permission_count} vs ${totalPerms}`,
+);
 const matrix = await req('GET', '/api/v1/rbac/matrix', admin);
 check('matriks berisi role x permission', (matrix.json?.granted?.length ?? 0) > 40);
 check('matriks menyebut rbac.read milik AUDITOR', (matrix.json?.granted ?? []).some((g) => g.permission_code === 'rbac.read' && g.role_id === roleByCode.AUDITOR?.id));

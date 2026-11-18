@@ -16,6 +16,8 @@ import { rbacRoutes } from './modules/rbac/routes.ts';
 import { userRoutes } from './modules/users/routes.ts';
 import { masterDataRoutes } from './modules/masterdata/routes.ts';
 import { labelRoutes } from './modules/labels/routes.ts';
+import { transferRoutes } from './modules/transfers/routes.ts';
+import { returnRoutes } from './modules/returns/routes.ts';
 import { staticRoutes } from './static.ts';
 
 const app = Fastify({
@@ -79,6 +81,8 @@ app.register(rbacRoutes);
 app.register(userRoutes);
 app.register(masterDataRoutes);
 app.register(labelRoutes);
+app.register(transferRoutes);
+app.register(returnRoutes);
 
 // PWA operator: dilayani dari origin yang sama supaya tidak ada masalah CORS/preflight di lapangan.
 app.register(staticRoutes);
