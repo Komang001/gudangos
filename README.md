@@ -114,7 +114,13 @@ scripts\pg-service.cmd stop            # matikan DB rapi
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v GudangOS-PostgreSQL /f
 ```
 
-Penting: **jangan** menjalankan `pg_ctl start` atau `node src/server.ts` langsung di terminal yang menunggu — di Windows setiap pemanggilan seperti itu menambah console window, dan kalau pemanggilnya dihentikan, process tree-nya ikut mati (PostgreSQL bisa mati dengan `exception 0xC0000142`). Selalu lewat dua launcher di atas.
+Penting: **jangan** menjalankan `pg_ctl start` atau `node src/server.ts` langsung di terminal yang menunggu. Selalu lewat launcher di atas.
+
+### Kenapa dulu muncul jendela hitam tiap koneksi
+
+`postgres.exe` adalah aplikasi console. Kalau postmaster dijalankan **tanpa** console (misalnya `spawn` dengan `windowsHide`/`CREATE_NO_WINDOW`), setiap **backend** — satu proses per koneksi dari DBeaver atau API — mengalokasikan console window baru sendiri. Jadi tiap query memunculkan jendela baru, dan menutupnya tidak menyelesaikan apa pun.
+
+Perbaikan: `scripts/pg-start.ps1` menjalankan postmaster dengan `Start-Process -WindowStyle Hidden`, sehingga postmaster punya **console tersembunyi** dan semua backend mewarisinya. Diuji dengan enumerasi jendela Win32 (`ConsoleWindowClass` + `IsWindowVisible`) sebelum dan sesudah 5 koneksi: **0 console window terlihat**.
 
 Log: `.local/pgdata/log/postgres-YYYY-MM-DD.log` (ditulis server sendiri) dan `.local/logs/api.log`.
 

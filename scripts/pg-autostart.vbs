@@ -7,7 +7,7 @@ Option Explicit
 Dim sh, fso, base, nodeExe, scriptPath, logDir
 base = "C:\IndustrialProgrammer\gudangos"
 nodeExe = "C:\Program Files\nodejs\node.exe"
-scriptPath = base & "\scripts\pg-autostart.js"
+scriptPath = base & "\scripts\pg-start.ps1"
 logDir = base & "\.local\logs"
 
 Set fso = CreateObject("Scripting.FileSystemObject")
@@ -24,4 +24,6 @@ End If
 
 Set sh = CreateObject("WScript.Shell")
 ' 0 = hidden, False = jangan tunggu
-sh.Run """" & nodeExe & """ """ & scriptPath & """", 0, False
+' pg-start.ps1 menjalankan postmaster dengan console TERSEMBUNYI, sehingga
+' backend per koneksi mewarisi console itu dan tidak memunculkan jendela baru.
+sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & scriptPath & """", 0, False

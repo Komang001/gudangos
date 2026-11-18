@@ -13,7 +13,7 @@
 import net from 'node:net';
 import path from 'node:path';
 import fs from 'node:fs';
-import { spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -53,34 +53,17 @@ if (!process.argv.includes('--force') && (await portOpen())) {
   process.exit(0);
 }
 
-const child = spawn(
-  PGBIN,
-  [
-    '-D', PGDATA,
-    '-p', String(PORT),
-    '-c', 'listen_addresses=127.0.0.1',
-    '-c', 'logging_collector=on',
-    '-c', 'log_directory=log',
-    '-c', 'log_filename=postgres-%Y-%m-%d.log',
-  ],
-  {
-    detached: true,
-    windowsHide: true,
-    stdio: 'ignore',
-    cwd: root,
-  },
+// Start lewat PowerShell: Start-Process -WindowStyle Hidden memberi postmaster console
+// TERSEMBUNYI. Kalau postgres di-spawn tanpa console, setiap backend (tiap koneksi
+// DBeaver/API) mengalokasikan console window sendiri -> jendela hitam bermunculan.
+const res = spawnSync(
+  'powershell.exe',
+  ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'scripts', 'pg-start.ps1')],
+  { encoding: 'utf8', windowsHide: true },
 );
 
-child.unref();
-
-// Tunggu sampai port benar-benar siap, maksimal 30 detik.
-for (let i = 0; i < 60; i += 1) {
-  await new Promise((r) => setTimeout(r, 500));
-  if (await portOpen()) {
-    ok(`PostgreSQL siap di 127.0.0.1:${PORT} (pid ${child.pid})`);
-    process.exit(0);
-  }
+const out = `${res.stdout ?? ''}${res.stderr ?? ''}`.trim();
+if (out) {
+  ok(out.split(/\r?\n/).filter(Boolean).join(' | '));
 }
-
-console.error('[pg-autostart] gagal start dalam 30 detik. Cek log di .local/pgdata/log/');
-process.exit(1);
+process.exit(res.status ?? 0);
