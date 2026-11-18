@@ -232,7 +232,7 @@ function LoginScreen({ onLogged }: { onLogged: (u: User) => void }) {
   );
 }
 
-function TasksScreen({ online, refreshQueue, sync, pending, onOpen }: Common & { onOpen: (id: string) => void }) {
+function TasksScreen({ notify, online, refreshQueue, sync, pending, onOpen }: Common & { onOpen: (id: string) => void }) {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [mine, setMine] = useState(false);
@@ -274,6 +274,29 @@ function TasksScreen({ online, refreshQueue, sync, pending, onOpen }: Common & {
           Muat ulang
         </button>
       </div>
+
+      <button
+        className="btn btn--primary btn--xl"
+        type="button"
+        onClick={async () => {
+          try {
+            const res = await api<{
+              task: { task_id: string; sku: string | null; reason: string } | null;
+            }>('/api/v1/tasks/next', { method: 'POST', body: JSON.stringify({ claim: true }) });
+            if (!res.task) {
+              notify('ok', 'Tidak ada tugas terbuka');
+              return;
+            }
+            notify('ok', `${res.task.sku ?? 'Tugas'} — ${res.task.reason}`);
+            onOpen(res.task.task_id);
+          } catch (err) {
+            notify('err', err instanceof ApiError ? err.message : 'Gagal mengambil tugas berikutnya');
+          }
+        }}
+      >
+        Tugas berikutnya
+      </button>
+      <div className="muted small">Sistem memilih tugas terdekat dari posisi terakhir, bukan urutan masuk.</div>
 
       <div className="segmented">
         <button className={!mine ? 'seg seg--on' : 'seg'} onClick={() => setMine(false)} type="button">

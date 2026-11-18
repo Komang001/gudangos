@@ -141,6 +141,41 @@ node tools/dbeaver/install-dbeaver-connection.mjs            # pasang + backup o
 
 Script itu hanya **menambah** satu entri, membuat backup `data-sources.json` lebih dulu, dan menolak jalan bila DBeaver sedang terbuka. Query siap pakai (stok per bin, ledger, isi wave, uji integritas, produktivitas) ada di `tools/dbeaver/gudangos-queries.sql`.
 
+## Fitur efisiensi (yang membedakan dari aplikasi pencatat stok)
+
+Empat mesin yang benar-benar mengurangi langkah kerja, bukan sekadar laporan:
+
+| Fitur | Masalah yang diselesaikan | Endpoint |
+|---|---|---|
+| **Replenishment otomatis** | Operator picking kehabisan stok di bin dan harus jalan ke gudang belakang mencari | `GET /replenishment/suggestions`, `POST /replenishment/run` |
+| **Task interleaving** | Operator memilih tugas sendiri → banyak jalan kosong | `POST /tasks/next` |
+| **Peringatan kedaluwarsa** | Barang FEFO terlewat sampai rusak/expired | `GET /inventory/expiring?days=30` |
+| **Slotting ABC** | Barang cepat tersimpan jauh dari pintu | `POST /reports/slotting/analyze` |
+| **KPI efisiensi** | Manajemen tidak tahu di mana bottleneck-nya | `GET /reports/efficiency` |
+
+Cara kerjanya:
+
+- **Replenishment** membandingkan stok zona picking dengan `replenishment_policy` (min/max per barang). Kalau di bawah minimum, sistem memilih sumber dari zona lain (FEFO: expiry terdekat dulu), lalu membuat task `REPLENISH` dari bin cadangan ke bin picking. Stok tidak berpindah sampai task diselesaikan operator, jadi tetap ada jejak siapa memindahkan apa.
+- **Task interleaving** memberi skor `prioritas + jarak rute` dari posisi operator (`pick_order` bin terakhir), jadi tugas terdekat dipilih lebih dulu — bukan FIFO yang membuat orang bolak-balik. Respons menyertakan `reason` supaya operator tahu kenapa tugas itu dipilih.
+- **Kedaluwarsa** mengelompokkan lot per expiry dengan sisa hari dan bin-nya, termasuk yang sudah lewat (`days_left < 0`).
+- **Slotting ABC** menghitung kelas dari volume picking 30 hari (A = 80%, B = 95%, C = sisanya) dan hanya memakai bin STORAGE/PICKING — staging dan dock tidak dihitung karena `pick_order`-nya 0. Rekomendasi muncul bila barang cepat berada di rute jauh, atau barang lambat menempati rute dekat pintu.
+- **KPI** menghitung dock-to-stock (menit), picking lines/jam + rasio terhadap `labor_standard`, backlog per jenis tugas, dan akurasi dari variance cycle count.
+
+Contoh hasil uji nyata (satu siklus penuh di DB bersih):
+
+```
+replenishment : picking 0 < min 20 → task A-01-1-1 → P-1 (40 pcs)
+                ledger: REPLENISH +40 @P-1, -40 @A-01-1-1
+interleaving  : operator di P-6 → dipilih tugas di P-4 ("terdekat, 6 langkah rute")
+kedaluwarsa   : LOT-EXP-01, expiry 10 hari lagi, 10 LTR di P-4
+slotting      : SPR-BRG-002 kelas A (95% volume) pick_order 1 → tanpa rekomendasi
+                ELK-LAP-001 kelas C pick_order 111 → tanpa rekomendasi (sudah di belakang)
+```
+
+```bash
+cd apps/api && node scripts/smoke-efficiency.mjs
+```
+
 ## PWA operator (scan-first, offline-capable)
 
 Aplikasi lapangan ada di `apps/web`, disajikan oleh API di **http://127.0.0.1:8080/** (satu origin, jadi tidak ada masalah CORS di jaringan gudang).

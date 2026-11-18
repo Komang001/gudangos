@@ -18,6 +18,7 @@ tags:
   - name: outbound
   - name: counting
   - name: sync
+  - name: efficiency
   - name: tasking
 security:
   - bearerAuth: []
@@ -811,6 +812,142 @@ paths:
     get:
       tags: [sync]
       summary: Riwayat batch sinkronisasi
+      responses:
+        '200': { description: OK }
+  /api/v1/replenishment/suggestions:
+    get:
+      tags: [efficiency]
+      summary: Saran isi ulang bin picking (tanpa mengubah data)
+      parameters:
+        - in: query
+          name: site_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Daftar barang yang stok picking-nya di bawah minimum
+  /api/v1/replenishment/run:
+    post:
+      tags: [efficiency]
+      summary: Buat task REPLENISH dari saran isi ulang
+      description: |
+        Task dibuat berstatus OPEN; stok baru berpindah saat operator menyelesaikannya,
+        sehingga pergerakan tetap tercatat atas nama operator dan masuk hitungan produktivitas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id]
+              properties:
+                site_id: { type: string, format: uuid }
+      responses:
+        '201': { description: Task isi ulang dibuat }
+  /api/v1/replenishment/policies:
+    get:
+      tags: [efficiency]
+      summary: Aturan min/max per barang
+      parameters:
+        - in: query
+          name: site_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: OK }
+  /api/v1/replenishment/policies/{itemId}:
+    put:
+      tags: [efficiency]
+      summary: Ubah aturan min/max satu barang
+      parameters:
+        - in: path
+          name: itemId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: site_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [min_qty, max_qty]
+              properties:
+                min_qty: { type: number, minimum: 0 }
+                max_qty: { type: number, exclusiveMinimum: 0 }
+      responses:
+        '200': { description: Tersimpan }
+  /api/v1/tasks/next:
+    post:
+      tags: [efficiency]
+      summary: Pilih tugas berikutnya (interleaving) berdasarkan posisi operator
+      description: |
+        Skor = prioritas + jarak rute (`pick_order`) dari lokasi operator sekarang.
+        Tugas yang sudah dipegang sendiri selalu didahulukan. `claim: true` langsung mengambil tugas.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                from_location: { type: string, example: P-3 }
+                claim: { type: boolean }
+      responses:
+        '200':
+          description: Tugas terpilih beserta alasan pemilihannya
+  /api/v1/inventory/expiring:
+    get:
+      tags: [efficiency]
+      summary: Lot yang mendekati/melewati kedaluwarsa
+      parameters:
+        - in: query
+          name: days
+          schema: { type: integer, default: 30, maximum: 365 }
+        - in: query
+          name: site_id
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: OK }
+  /api/v1/reports/slotting/analyze:
+    post:
+      tags: [efficiency]
+      summary: Hitung kelas ABC dari riwayat picking
+      description: |
+        Kelas A = 80% volume picking, B = 80–95%, C = sisanya.
+        `apply: true` menulis `location.abc_class` dan mencatat riwayat analisa.
+        Rekomendasi diberikan bila barang cepat berada di rute jauh, atau barang lambat menempati rute dekat pintu.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id]
+              properties:
+                site_id: { type: string, format: uuid }
+                window_days: { type: integer, default: 30 }
+                apply: { type: boolean, default: false }
+      responses:
+        '200': { description: Hasil analisa ABC }
+  /api/v1/reports/efficiency:
+    get:
+      tags: [efficiency]
+      summary: KPI efisiensi gudang
+      description: |
+        dock-to-stock (menit dari dokumen terima dibuat sampai diterima),
+        produktivitas picking (lines/jam, menit rata-rata, rasio terhadap standar),
+        backlog per jenis tugas, dan akurasi dari hasil cycle count.
+      parameters:
+        - in: query
+          name: site_id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: days
+          schema: { type: integer, default: 30 }
       responses:
         '200': { description: OK }
 components:

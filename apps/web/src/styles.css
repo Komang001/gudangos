@@ -153,6 +153,7 @@ body {
 .badge--pick { background: #ede9fe; color: #6d28d9; }
 .badge--unload { background: #fef3c7; color: #92400e; }
 .badge--cycle_count { background: #dcfce7; color: #166534; }
+.badge--replenish { background: #e0f2fe; color: #075985; }
 
 /* ---------- buttons ---------- */
 .btn {

@@ -51,10 +51,13 @@ export async function completeTaskInTx(
   const tenantId = actor.tenantId;
   const userId = actor.userId;
 
-  if (task.task_type === 'PUTAWAY') {
+  if (task.task_type === 'PUTAWAY' || task.task_type === 'REPLENISH') {
     if (!task.from_location_id || !toLocation || !task.item_id || !task.qty || !task.uom_code) {
       throw new HttpError(409, 'Data tugas putaway tidak lengkap', 'invalid_task');
     }
+    // REPLENISH memindahkan stok antar bin di dalam gudang; ledger mencatat tipe aslinya
+    // supaya laporan bisa membedakan pekerjaan penerimaan dari isi-ulang.
+    const mv: 'PUTAWAY' | 'REPLENISH' = task.task_type === 'REPLENISH' ? 'REPLENISH' : 'PUTAWAY';
     const qty = Number(task.qty);
     const tracking = await c.query<{ tracking_mode: string }>(
       `select tracking_mode from item where id = $1`,
@@ -85,14 +88,14 @@ export async function completeTaskInTx(
       for (const unit of units.rows) {
         await postMovement(c, {
           tenantId, siteId: task.site_id, itemId: task.item_id, locationId: task.from_location_id,
-          lotId: task.lot_id, serialId: unit.id, movementType: 'PUTAWAY', qtyDelta: -1,
+          lotId: task.lot_id, serialId: unit.id, movementType: mv, qtyDelta: -1,
           uomCode: task.uom_code, refType: 'TASK', refId: taskId, userId,
           clientTxnId: body.client_txn_id ? `${body.client_txn_id}:out:${unit.serial_no}` : null,
           note: 'Keluar dari lokasi transit',
         });
         await postMovement(c, {
           tenantId, siteId: task.site_id, itemId: task.item_id, locationId: toLocation,
-          lotId: task.lot_id, serialId: unit.id, movementType: 'PUTAWAY', qtyDelta: 1,
+          lotId: task.lot_id, serialId: unit.id, movementType: mv, qtyDelta: 1,
           uomCode: task.uom_code, refType: 'TASK', refId: taskId, userId,
           clientTxnId: body.client_txn_id ? `${body.client_txn_id}:in:${unit.serial_no}` : null,
           note: 'Masuk bin tujuan',
@@ -102,14 +105,14 @@ export async function completeTaskInTx(
     } else {
       await postMovement(c, {
         tenantId, siteId: task.site_id, itemId: task.item_id, locationId: task.from_location_id,
-        lotId: task.lot_id, serialId: task.serial_id, movementType: 'PUTAWAY', qtyDelta: -qty,
+        lotId: task.lot_id, serialId: task.serial_id, movementType: mv, qtyDelta: -qty,
         uomCode: task.uom_code, refType: 'TASK', refId: taskId, userId,
         clientTxnId: body.client_txn_id ? `${body.client_txn_id}:out` : null,
         note: 'Keluar dari lokasi transit',
       });
       await postMovement(c, {
         tenantId, siteId: task.site_id, itemId: task.item_id, locationId: toLocation,
-        lotId: task.lot_id, serialId: task.serial_id, movementType: 'PUTAWAY', qtyDelta: qty,
+        lotId: task.lot_id, serialId: task.serial_id, movementType: mv, qtyDelta: qty,
         uomCode: task.uom_code, refType: 'TASK', refId: taskId, userId,
         clientTxnId: body.client_txn_id ? `${body.client_txn_id}:in` : null,
         note: 'Masuk bin tujuan',
