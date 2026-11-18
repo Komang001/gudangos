@@ -437,6 +437,18 @@ paths:
       responses:
         '200':
           description: OK
+  /api/v1/tasks/{id}:
+    get:
+      tags: [tasking]
+      summary: Detail satu tugas (untuk layar operator)
+      description: |
+        Memuat data yang dibutuhkan layar tugas: bin asal/tujuan (kode dan id), barang,
+        barcode primer, lot/serial, status, dan pemegang tugas. Butuh izin task.execute.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200': { description: Detail tugas }
+        '404': { description: Tugas tidak ditemukan }
   /api/v1/tasks/{id}/claim:
     post:
       tags: [tasking]

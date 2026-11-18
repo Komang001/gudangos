@@ -460,6 +460,43 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
 
+## CI (GitHub Actions)
+
+![CI](https://github.com/Komang001/gudangos/actions/workflows/ci.yml/badge.svg)
+
+`.github/workflows/ci.yml` menjalankan tiga job pada setiap push dan pull request:
+
+| Job | Isi |
+|---|---|
+| **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0009` di database kosong → seed akun demo → API dijalankan → **11 smoke test (200 asersi)** |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → **8 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
+
+Yang membuat CI ini berguna, bukan sekadar hijau:
+
+- Database selalu **baru** — migrasi diuji dari nol, bukan dari DB dev yang sudah "kotor".
+- Smoke test dijalankan **berurutan** (`scripts/smoke-all.mjs`) karena sebagian memakai stok yang dibuat tes sebelumnya.
+- UI test memakai browser sungguhan dan gagal bila ada error console.
+- Bila gagal, log API dan screenshot ikut diunggah supaya penyebabnya kelihatan tanpa menjalankan ulang.
+
+Menjalankan hal yang sama di lokal:
+
+```bash
+# 1. cek kontrak API
+node scripts/check-api-contract.mjs
+
+# 2. siapkan database kosong, lalu
+export DATABASE_URL=postgres://postgres@127.0.0.1:55432/gudangos_test
+for f in db/migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
+node apps/api/scripts/seed-demo-users.mjs
+
+# 3. jalankan API, lalu
+node scripts/smoke-all.mjs
+PSQL_BIN=psql python apps/desk/scripts/ui-check.py
+```
+
+Skrip UI menerima `PSQL_BIN` dan `DATABASE_URL`, jadi tidak lagi terikat ke path Windows.
+
 ## Dashboard supervisor (desktop)
 
 Aplikasi terpisah untuk supervisor/manager: **http://127.0.0.1:8080/desk** (login `supervisor@gudangos.local` / `Super#12345`).

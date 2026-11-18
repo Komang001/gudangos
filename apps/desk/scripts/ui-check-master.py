@@ -9,6 +9,7 @@ Pakai:
 import json
 import time
 import os
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -20,7 +21,8 @@ from playwright.sync_api import sync_playwright
 ROOT = os.environ.get("API_BASE", "http://127.0.0.1:8080")
 OUT = Path(os.environ.get("UI_OUT", ".local/screens/master")).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
-PSQL = r"C:\IndustrialProgrammer\gudangos\.local\pgsql\bin\psql.exe"
+PSQL = os.environ.get("PSQL_BIN") or r"C:\IndustrialProgrammer\gudangos\.local\pgsql\bin\psql.exe"
+DB_URL = os.environ.get("DATABASE_URL", "postgres://postgres@127.0.0.1:55432/gudangos")
 
 import time
 
@@ -47,11 +49,11 @@ def call(method, path, token=None, body=None):
 
 
 def purge():
-    if not os.path.exists(PSQL):
+    if not os.path.exists(PSQL) and not shutil.which(PSQL):
         return
     subprocess.run(
         [
-            PSQL, "-h", "127.0.0.1", "-p", "55432", "-U", "postgres", "-d", "gudangos", "-q", "-c",
+            PSQL, DB_URL, "-q", "-c",
             "delete from inventory_balance where location_id in (select id from location where code like 'UI-%');"
             "delete from location where code like 'UI-%';"
             "delete from zone where code like 'UI-%';"

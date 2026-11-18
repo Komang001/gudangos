@@ -9,6 +9,7 @@ Pakai:
 import json
 import subprocess
 import os
+import shutil
 import sys
 import urllib.error
 import urllib.request
@@ -50,15 +51,16 @@ def login(email, pw):
 
 
 # Hapus sisa akun uji supaya skrip bisa dijalankan berulang (khusus lingkungan dev).
-PSQL = r"C:\IndustrialProgrammer\gudangos\.local\pgsql\bin\psql.exe"
+PSQL = os.environ.get("PSQL_BIN") or r"C:\IndustrialProgrammer\gudangos\.local\pgsql\bin\psql.exe"
+DB_URL = os.environ.get("DATABASE_URL", "postgres://postgres@127.0.0.1:55432/gudangos")
 
 
 def purge_test_users():
-    if not os.path.exists(PSQL):
+    if not os.path.exists(PSQL) and not shutil.which(PSQL):
         return
     subprocess.run(
         [
-            PSQL, "-h", "127.0.0.1", "-p", "55432", "-U", "postgres", "-d", "gudangos", "-q", "-c",
+            PSQL, DB_URL, "-q", "-c",
             "delete from user_role where user_id in (select id from app_user where email like 'ui.%@gudangos.local');"
             "delete from app_user where email like 'ui.%@gudangos.local';",
         ],

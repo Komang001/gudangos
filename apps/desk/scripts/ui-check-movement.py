@@ -8,6 +8,7 @@ Pakai:
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -19,7 +20,8 @@ from playwright.sync_api import sync_playwright
 ROOT = os.environ.get("API_BASE", "http://127.0.0.1:8080")
 OUT = Path(os.environ.get("UI_OUT", ".local/screens/movement")).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
-PSQL = r"C:\IndustrialProgrammer\gudangos\.local\pgsql\bin\psql.exe"
+PSQL = os.environ.get("PSQL_BIN") or r"C:\IndustrialProgrammer\gudangos\.local\pgsql\bin\psql.exe"
+DB_URL = os.environ.get("DATABASE_URL", "postgres://postgres@127.0.0.1:55432/gudangos")
 NOTE = "UI-TEST transfer"
 REASON = "UI-TEST retur"
 
@@ -54,11 +56,11 @@ def toast_text(page, timeout_ms=3000):
 
 
 def purge():
-    if not os.path.exists(PSQL):
+    if not os.path.exists(PSQL) and not shutil.which(PSQL):
         return
     subprocess.run(
         [
-            PSQL, "-h", "127.0.0.1", "-p", "55432", "-U", "postgres", "-d", "gudangos", "-q", "-c",
+            PSQL, DB_URL, "-q", "-c",
             f"delete from stock_transfer_line where transfer_id in (select id from stock_transfer where note = '{NOTE}');"
             f"delete from stock_transfer where note = '{NOTE}';"
             f"delete from customer_return_line where return_id in (select id from customer_return where reason = '{REASON}');"
