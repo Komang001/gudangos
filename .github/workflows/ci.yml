@@ -198,6 +198,9 @@ jobs:
           done
           echo "API gagal start"; tail -50 "$RUNNER_TEMP/api.log"; exit 1
 
+      - name: Siapkan stok untuk uji UI (fixture idempoten)
+        run: node apps/api/scripts/seed-stock.mjs
+
       - name: UI check dashboard (7 halaman)
         env:
           PSQL_BIN: psql

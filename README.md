@@ -470,7 +470,7 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
 | **api** | Postgres 17 sebagai service → migrasi `0001..0010` di database kosong → seed akun demo → API dijalankan → **11 smoke test (200 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → **8 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **8 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 
@@ -500,6 +500,9 @@ node apps/api/scripts/seed-demo-users.mjs
 
 # 3. jalankan API, lalu
 node scripts/smoke-all.mjs
+
+# 4. uji UI (butuh stok; fixture ini idempoten)
+node apps/api/scripts/seed-stock.mjs
 PSQL_BIN=psql python apps/desk/scripts/ui-check.py
 ```
 
