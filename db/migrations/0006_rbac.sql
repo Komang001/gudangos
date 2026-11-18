@@ -18,6 +18,7 @@ update permission set module = case
   when code like 'count.%'     then 'COUNTING'
   when code like 'report.%'    then 'REPORT'
   when code like 'settings.%'  then 'SETTINGS'
+  when code like 'rbac.%'      then 'ADMIN'
   when code like 'user.%'      then 'ADMIN'
   else 'UMUM'
 end;
