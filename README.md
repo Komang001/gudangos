@@ -141,6 +141,36 @@ node tools/dbeaver/install-dbeaver-connection.mjs            # pasang + backup o
 
 Script itu hanya **menambah** satu entri, membuat backup `data-sources.json` lebih dulu, dan menolak jalan bila DBeaver sedang terbuka. Query siap pakai (stok per bin, ledger, isi wave, uji integritas, produktivitas) ada di `tools/dbeaver/gudangos-queries.sql`.
 
+## PWA operator (scan-first, offline-capable)
+
+Aplikasi lapangan ada di `apps/web`, disajikan oleh API di **http://127.0.0.1:8080/** (satu origin, jadi tidak ada masalah CORS di jaringan gudang).
+
+```bash
+cd apps/web && npm install && npm run build     # hasil: apps/web/dist, dilayani otomatis oleh API
+"C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/web/scripts/ui-check.py
+```
+
+Isi layar:
+
+| Layar | Fungsi |
+|---|---|
+| Login | email + password, sesi disimpan di perangkat |
+| Tugas saya | kartu tugas (Taruh/Ambil), filter "Semua"/"Hanya saya", status online |
+| Detail tugas | kartu besar qty + rute, tombol **Ambil tugas**, lalu langkah scan berurutan |
+| Scan | kamera (`BarcodeDetector`) + input manual; kode salah ditolak sebelum transaksi ditulis |
+| Hitung | daftar dokumen hitung, isi qty per baris (blind count — angka sistem tidak dikirim) |
+| Saya | akun, antrean offline, kirim ulang, keluar |
+
+Prinsip yang membuatnya ramah operator baru:
+
+1. **Tiga sentuhan** — buka aplikasi → kartu tugas → selesai. Tidak ada menu.
+2. **Scan terverifikasi** — layar menampilkan kode yang harus cocok (`Harus: SPR-BRG-002`); salah scan tidak bisa lanjut.
+3. **Offline-first** — transaksi masuk antrean IndexedDB dan dikirim ke `POST /api/v1/sync/batch` saat sinyal kembali; batch idempoten, jadi kirim ulang tidak menggandakan stok.
+4. **Shell ter-cache** — reload saat jaringan mati tetap membuka aplikasi (service worker mem-precache seluruh aset hasil build).
+5. **Tombol besar** — target sentuh minimal 52 px, angka qty 40 px, cocok untuk sarung tangan dan layar HP.
+
+Hasil verifikasi UI otomatis (Playwright/Chromium, `apps/web/scripts/ui-check.py`): login → daftar tugas → detail → ambil tugas → langkah scan tampil → tab akun → **reload offline tetap membuka aplikasi**; 0 error console. Screenshot tersimpan di `.local/screens/`.
+
 ## Cycle count & penyesuaian stok (yang sudah jalan)
 
 ```

@@ -1,0 +1,19 @@
+{
+  "name": "GudangOS Operator",
+  "short_name": "GudangOS",
+  "description": "Aplikasi operator gudang: terima, taruh, ambil, dan hitung stok lewat scan.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

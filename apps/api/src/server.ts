@@ -9,6 +9,8 @@ import { siteRoutes } from './modules/sites/routes.ts';
 import { orderRoutes } from './modules/orders/routes.ts';
 import { waveRoutes, shipmentRoutes } from './modules/waves/routes.ts';
 import { countingRoutes } from './modules/counting/routes.ts';
+import { syncRoutes } from './modules/sync/routes.ts';
+import { staticRoutes } from './static.ts';
 
 const app = Fastify({
   logger: { level: process.env.LOG_LEVEL ?? 'info' },
@@ -45,6 +47,10 @@ app.register(orderRoutes);
 app.register(waveRoutes);
 app.register(shipmentRoutes);
 app.register(countingRoutes);
+app.register(syncRoutes);
+
+// PWA operator: dilayani dari origin yang sama supaya tidak ada masalah CORS/preflight di lapangan.
+app.register(staticRoutes);
 
 app.setNotFoundHandler((req, reply) =>
   reply.status(404).send({ error: { code: 'not_found', message: `Rute ${req.method} ${req.url} tidak ada` } }),

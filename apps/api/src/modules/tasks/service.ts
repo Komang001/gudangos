@@ -1,0 +1,224 @@
+import type pg from 'pg';
+import { HttpError } from '../../http.ts';
+import { postMovement } from '../inventory/service.ts';
+
+export type CompleteTaskBody = {
+  to_location_id?: string;
+  note?: string;
+  client_txn_id?: string;
+};
+
+export type CompleteTaskActor = {
+  tenantId: string;
+  userId: string;
+  ip?: string;
+};
+
+/**
+ * Penyelesaian tugas (PUTAWAY / PICK) dalam satu transaksi.
+ *
+ * Dipakai bersama oleh endpoint HTTP biasa dan endpoint sync offline, supaya
+ * perangkat lapangan yang mengirim ulang batch tidak menghasilkan perilaku berbeda
+ * dari operator yang menekan tombol di layar.
+ */
+export async function completeTaskInTx(
+  c: pg.PoolClient,
+  actor: CompleteTaskActor,
+  taskId: string,
+  body: CompleteTaskBody,
+): Promise<{ id: string; status: string; minutes_actual: string | null }> {
+  const cur = await c.query<{
+    id: string; task_type: string; status: string; site_id: string; item_id: string | null;
+    from_location_id: string | null; to_location_id: string | null; qty: string | null;
+    uom_code: string | null; lot_id: string | null; serial_id: string | null; assignee_id: string | null;
+    ref_type: string | null; ref_id: string | null;
+  }>(
+    `select id::text, task_type::text, status::text, site_id, item_id, from_location_id, to_location_id,
+            qty, uom_code, lot_id, serial_id, assignee_id::text, ref_type, ref_id::text
+       from task where id = $1 and tenant_id = $2 for update`,
+    [taskId, actor.tenantId],
+  );
+  const task = cur.rows[0];
+  if (!task) throw new HttpError(404, 'Tugas tidak ditemukan', 'not_found');
+  if (task.status === 'COMPLETED' || task.status === 'CANCELLED') {
+    throw new HttpError(409, `Tugas sudah ${task.status}`, 'invalid_state');
+  }
+  if (task.assignee_id && task.assignee_id !== actor.userId) {
+    throw new HttpError(403, 'Tugas ini dipegang operator lain', 'not_owner');
+  }
+
+  const toLocation = body.to_location_id ?? task.to_location_id;
+  const tenantId = actor.tenantId;
+  const userId = actor.userId;
+
+  if (task.task_type === 'PUTAWAY') {
+    if (!task.from_location_id || !toLocation || !task.item_id || !task.qty || !task.uom_code) {
+      throw new HttpError(409, 'Data tugas putaway tidak lengkap', 'invalid_task');
+    }
+    const qty = Number(task.qty);
+    const tracking = await c.query<{ tracking_mode: string }>(
+      `select tracking_mode from item where id = $1`,
+      [task.item_id],
+    );
+    const mode = tracking.rows[0]?.tracking_mode;
+    const serialMode = mode === 'SERIAL' || mode === 'LOT_SERIAL';
+
+    if (serialMode) {
+      // Barang serial: satu unit satu baris saldo, jadi perpindahan dilakukan per nomor serial.
+      const units = await c.query<{ id: string; serial_no: string }>(
+        `select s.id::text, s.serial_no
+           from serial s
+           join inventory_balance b on b.serial_id = s.id
+          where s.tenant_id = $1 and s.item_id = $2 and b.location_id = $3
+            and b.qty > 0 and s.status = 'IN_STOCK'
+          order by s.serial_no
+          limit $4`,
+        [tenantId, task.item_id, task.from_location_id, Math.round(qty)],
+      );
+      if (units.rows.length !== Math.round(qty)) {
+        throw new HttpError(
+          409,
+          `Jumlah unit serial di lokasi transit tidak sesuai (${units.rows.length}/${Math.round(qty)})`,
+          'serial_mismatch',
+        );
+      }
+      for (const unit of units.rows) {
+        await postMovement(c, {
+          tenantId, siteId: task.site_id, itemId: task.item_id, locationId: task.from_location_id,
+          lotId: task.lot_id, serialId: unit.id, movementType: 'PUTAWAY', qtyDelta: -1,
+          uomCode: task.uom_code, refType: 'TASK', refId: taskId, userId,
+          clientTxnId: body.client_txn_id ? `${body.client_txn_id}:out:${unit.serial_no}` : null,
+          note: 'Keluar dari lokasi transit',
+        });
+        await postMovement(c, {
+          tenantId, siteId: task.site_id, itemId: task.item_id, locationId: toLocation,
+          lotId: task.lot_id, serialId: unit.id, movementType: 'PUTAWAY', qtyDelta: 1,
+          uomCode: task.uom_code, refType: 'TASK', refId: taskId, userId,
+          clientTxnId: body.client_txn_id ? `${body.client_txn_id}:in:${unit.serial_no}` : null,
+          note: 'Masuk bin tujuan',
+        });
+        await c.query(`update serial set current_location_id = $1 where id = $2`, [toLocation, unit.id]);
+      }
+    } else {
+      await postMovement(c, {
+        tenantId, siteId: task.site_id, itemId: task.item_id, locationId: task.from_location_id,
+        lotId: task.lot_id, serialId: task.serial_id, movementType: 'PUTAWAY', qtyDelta: -qty,
+        uomCode: task.uom_code, refType: 'TASK', refId: taskId, userId,
+        clientTxnId: body.client_txn_id ? `${body.client_txn_id}:out` : null,
+        note: 'Keluar dari lokasi transit',
+      });
+      await postMovement(c, {
+        tenantId, siteId: task.site_id, itemId: task.item_id, locationId: toLocation,
+        lotId: task.lot_id, serialId: task.serial_id, movementType: 'PUTAWAY', qtyDelta: qty,
+        uomCode: task.uom_code, refType: 'TASK', refId: taskId, userId,
+        clientTxnId: body.client_txn_id ? `${body.client_txn_id}:in` : null,
+        note: 'Masuk bin tujuan',
+      });
+    }
+  }
+
+  if (task.task_type === 'PICK') {
+    if (!task.from_location_id || !toLocation || !task.item_id || !task.qty || !task.uom_code) {
+      throw new HttpError(409, 'Data tugas picking tidak lengkap', 'invalid_task');
+    }
+    const qty = Number(task.qty);
+
+    // Reservasi dilepas bersamaan dengan barang keluar dari bin, agar qty_reserved tidak menggantung.
+    await c.query(
+      `update inventory_balance set qty_reserved = greatest(0, qty_reserved - $1)
+        where site_id = $2 and location_id = $3 and item_id = $4
+          and coalesce(lot_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+          and coalesce(serial_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce($6::uuid, '00000000-0000-0000-0000-000000000000'::uuid)`,
+      [qty, task.site_id, task.from_location_id, task.item_id, task.lot_id, task.serial_id],
+    );
+    await postMovement(c, {
+      tenantId, siteId: task.site_id, itemId: task.item_id, locationId: task.from_location_id,
+      lotId: task.lot_id, serialId: task.serial_id, movementType: 'PICK', qtyDelta: -qty,
+      uomCode: task.uom_code, refType: 'TASK', refId: taskId, userId,
+      clientTxnId: body.client_txn_id ? `${body.client_txn_id}:out` : null,
+      note: 'Diambil dari bin',
+    });
+    await postMovement(c, {
+      tenantId, siteId: task.site_id, itemId: task.item_id, locationId: toLocation,
+      lotId: task.lot_id, serialId: task.serial_id, movementType: 'PICK', qtyDelta: qty,
+      uomCode: task.uom_code, refType: 'TASK', refId: taskId, userId,
+      clientTxnId: body.client_txn_id ? `${body.client_txn_id}:in` : null,
+      note: 'Tiba di area packing',
+    });
+
+    if (task.serial_id) {
+      await c.query(`update serial set status = 'PICKED', current_location_id = $1 where id = $2`, [
+        toLocation, task.serial_id,
+      ]);
+    }
+    if (task.ref_type === 'ALLOCATION' && task.ref_id) {
+      const alloc = await c.query<{ order_line_id: string }>(
+        `update allocation set status = 'PICKED' where id = $1 and status = 'ALLOCATED'
+         returning order_line_id::text`,
+        [task.ref_id],
+      );
+      if (!alloc.rows[0]) {
+        throw new HttpError(409, 'Alokasi sudah dipicking atau dibatalkan', 'invalid_state');
+      }
+      await c.query(`update order_line set qty_picked = qty_picked + $1 where id = $2`, [
+        qty, alloc.rows[0].order_line_id,
+      ]);
+    }
+  }
+
+  const upd = await c.query<{ id: string; status: string; minutes_actual: string | null }>(
+    `update task
+        set status = 'COMPLETED',
+            completed_at = now(),
+            started_at = coalesce(started_at, now()),
+            assignee_id = coalesce(assignee_id, $2),
+            note = coalesce($3, note)
+      where id = $1
+      returning id::text, status::text, minutes_actual::text`,
+    [taskId, userId, body.note ?? null],
+  );
+
+  await c.query(
+    `insert into audit_log (tenant_id, actor_user_id, action, entity_type, entity_id, after_data, ip_address)
+     values ($1,$2,'task.complete','task',$3,$4::jsonb,$5::inet)`,
+    [tenantId, userId, taskId, JSON.stringify({ task_type: task.task_type, to_location: toLocation }), actor.ip ?? null],
+  );
+
+  return upd.rows[0]!;
+}
+
+/** Rekam hasil hitung satu baris (dipakai juga oleh sync offline). */
+export async function recordCountInTx(
+  c: pg.PoolClient,
+  actor: CompleteTaskActor,
+  countId: string,
+  lineId: string,
+  countedQty: number,
+): Promise<{ line_id: string; counted_qty: number; status: string }> {
+  const count = await c.query<{ status: string }>(
+    `select status::text from cycle_count where id = $1 and tenant_id = $2 for update`,
+    [countId, actor.tenantId],
+  );
+  const row = count.rows[0];
+  if (!row) throw new HttpError(404, 'Dokumen hitung tidak ditemukan', 'not_found');
+  if (!['OPEN', 'IN_PROGRESS'].includes(row.status)) {
+    throw new HttpError(409, `Dokumen hitung berstatus ${row.status}`, 'invalid_state');
+  }
+
+  const upd = await c.query<{ id: string }>(
+    `update cycle_count_line
+        set counted_qty = $1, counted_by = $2, counted_at = now(), status = 'COUNTED'
+      where id = $3 and count_id = $4
+      returning id::text`,
+    [countedQty, actor.userId, lineId, countId],
+  );
+  if (!upd.rows[0]) throw new HttpError(404, 'Baris hitung tidak ditemukan', 'not_found');
+
+  await c.query(
+    `update cycle_count set status = 'IN_PROGRESS'
+      where id = $1 and status = 'OPEN'`,
+    [countId],
+  );
+
+  return { line_id: upd.rows[0].id, counted_qty: countedQty, status: 'COUNTED' };
+}

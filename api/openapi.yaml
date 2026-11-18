@@ -17,6 +17,7 @@ tags:
   - name: inbound
   - name: outbound
   - name: counting
+  - name: sync
   - name: tasking
 security:
   - bearerAuth: []
@@ -765,6 +766,53 @@ paths:
                 reason: { type: string }
       responses:
         '200': { description: Ditolak }
+  /api/v1/sync/batch:
+    post:
+      tags: [sync]
+      summary: Kirim batch transaksi offline dari perangkat lapangan
+      description: |
+        Satu batch diproses dalam satu transaksi DB: sukses semua atau tidak sama sekali.
+        `batch_uuid` unik per tenant — batch yang dikirim ulang mengembalikan `duplicate: true`
+        tanpa mengubah stok. Setiap operasi membawa `client_txn_id` yang juga menjadi kunci
+        idempotensi ledger, sehingga operasi yang terulang tetap tidak menulis stok dua kali.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [batch_uuid, operations]
+              properties:
+                batch_uuid: { type: string, minLength: 8 }
+                device_code: { type: string }
+                operations:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [client_txn_id, type, payload]
+                    properties:
+                      client_txn_id: { type: string, minLength: 4 }
+                      type:
+                        type: string
+                        enum: [TASK_COMPLETE, COUNT_RECORD]
+                      payload:
+                        type: object
+                        description: |
+                          TASK_COMPLETE: `{ task_id, to_location_id?, note? }`
+                          COUNT_RECORD: `{ count_id, line_id, counted_qty }`
+      responses:
+        '200':
+          description: Batch diterapkan atau terdeteksi duplikat
+        '409':
+          description: Satu operasi ditolak — seluruh batch dibatalkan (rollback)
+  /api/v1/sync/batches:
+    get:
+      tags: [sync]
+      summary: Riwayat batch sinkronisasi
+      responses:
+        '200': { description: OK }
 components:
   securitySchemes:
     bearerAuth:
