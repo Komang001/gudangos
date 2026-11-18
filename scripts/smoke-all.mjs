@@ -28,6 +28,8 @@ const suites = [
   ['smoke-rbac', 'izin dari database, batas per gudang'],
   ['smoke-users', 'buat/nonaktifkan pengguna, reset password'],
   ['smoke-masterdata', 'barang, zona, bin, import CSV, label barcode'],
+  ['smoke-quarantine', 'karantina & pelepasan QC'],
+  ['smoke-sessions', 'sesi & perangkat (token bisa dicabut)'],
 ];
 
 console.log(`Menjalankan ${suites.length} smoke test terhadap ${apiBase}\n`);

@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { q } from './db.ts';
+import { q, q1 } from './db.ts';
 import { verifyToken, type TokenPayload } from './auth.ts';
 
 export type AuthCtx = TokenPayload & {
@@ -54,6 +54,23 @@ export async function authenticate(req: FastifyRequest): Promise<AuthCtx> {
   } catch (err) {
     throw new HttpError(401, (err as Error).message, 'unauthorized');
   }
+  // Sesi harus masih hidup: token yang dicabut langsung mati walau belum kedaluwarsa.
+  if (!payload.jti) {
+    throw new HttpError(401, 'Token lama tanpa sesi — silakan login ulang', 'session_required');
+  }
+  const session = await q1<{ id: string; expires_at: Date; revoked_at: Date | null; last_seen_at: Date }>(
+    `select id::text, expires_at, revoked_at, last_seen_at from user_session where jti = $1`,
+    [payload.jti],
+  );
+  if (!session) throw new HttpError(401, 'Sesi tidak ditemukan — silakan login ulang', 'session_not_found');
+  if (session.revoked_at) throw new HttpError(401, 'Sesi sudah dicabut', 'session_revoked');
+  if (new Date(session.expires_at).getTime() < Date.now()) {
+    throw new HttpError(401, 'Sesi kedaluwarsa', 'session_expired');
+  }
+  if (Date.now() - new Date(session.last_seen_at).getTime() > 60_000) {
+    await q(`update user_session set last_seen_at = now() where jti = $1`, [payload.jti]).catch(() => undefined);
+  }
+
   const { permissions, siteIds } = await permissionsFor(payload.sub);
   const ctx: AuthCtx = { ...payload, permissions, siteIds };
   (req as FastifyRequest & { authCtx?: AuthCtx }).authCtx = ctx;

@@ -381,7 +381,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 9 suite berurutan
+node scripts/smoke-all.mjs                               # 11 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -425,6 +425,40 @@ node apps/api/scripts/smoke-quarantine.mjs                # 21 asersi
 ```
 
 `smoke-quarantine.mjs` membuktikan: stok karantina benar-benar tidak bisa dialokasikan (bukan hanya disembunyikan), pelepasan sebagian menyisakan qty yang benar, pemusnahan mengurangi stok, unit berseri yang diretur rusak bisa diperbaiki statusnya, dan operator tanpa izin ditolak.
+
+## Sesi & perangkat (token bisa dicabut)
+
+Token JWT sebelumnya berlaku 8 jam dan tidak bisa dimatikan — kalau HP operator hilang, aksesnya tetap jalan sampai kedaluwarsa. Sekarang setiap login membuat baris di `user_session`, dan token membawa `jti` yang menunjuk ke baris itu. Setiap request memeriksa sesinya, jadi **mencabut sesi = token mati saat itu juga**.
+
+| Endpoint | Izin | Kegunaan |
+|---|---|---|
+| `POST /api/v1/auth/logout` | login | mencabut sesi yang sedang dipakai |
+| `GET /api/v1/me/sessions` | login | daftar sesi sendiri (`current` menandai sesi ini) |
+| `POST /api/v1/me/sessions/revoke` | login | cabut satu sesi (HP lama) |
+| `POST /api/v1/me/sessions/revoke-others` | login | cabut semua sesi lain |
+| `GET /api/v1/users/{id}/sessions` | `user.manage` | admin melihat sesi seorang pengguna |
+| `POST /api/v1/users/{id}/sessions/revoke` | `user.manage` | admin mencabut semua sesi (kasus HP hilang) |
+
+Perilaku penting:
+
+- **Satu perangkat = satu sesi.** Login ulang dengan `device_code` yang sama mencabut sesi lama di perangkat itu saja; perangkat lain tetap login.
+- **Error yang jelas** saat token tidak berlaku lagi: `session_revoked`, `session_expired`, `session_required`. Klien PWA otomatis menghapus token dan kembali ke layar login.
+- **Logout sekarang nyata**: tombol Keluar di PWA dan dashboard memanggil `/auth/logout`, bukan sekadar menghapus token di browser.
+- Identitas perangkat dikirim klien (`PWA-XXXXXX`, `DESK-XXXXXX`) dan disimpan bersama IP, platform, user agent, waktu login, dan aktivitas terakhir.
+- Semua pencabutan masuk `audit_log` (`auth.logout`, `session.revoke`, `session.revoke_others`, `session.revoke_user`).
+
+Menu **Sesi & perangkat** di `/desk` menampilkan sesi Anda (dengan penanda "ini"), tombol cabut per sesi, "cabut semua sesi lain", dan untuk admin: pilih pengguna → lihat sesinya → cabut semuanya.
+
+> Catatan migrasi: token yang terbit sebelum migrasi `0009_sessions.sql` tidak punya `jti`, sehingga ditolak dengan `session_required`. Semua klien perlu login sekali lagi setelah upgrade — ini disengaja agar tidak ada token "liar" yang tidak bisa dicabut.
+
+### Verifikasi
+
+```bash
+node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
+"C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-sessions.py
+```
+
+`smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
 
 ## Dashboard supervisor (desktop)
 

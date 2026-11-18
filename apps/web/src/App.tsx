@@ -3,11 +3,11 @@ import type { FormEvent, ReactNode } from 'react';
 import {
   api,
   ApiError,
-  clearSession,
   getUser,
   getToken,
   isOfflineError,
   login,
+  logoutServer,
   type CountLine,
   type CountRow,
   type TaskDetail,
@@ -159,8 +159,10 @@ export default function App() {
             {...props}
             user={user}
             onLogout={() => {
-              clearSession();
-              setUser(null);
+              void (async () => {
+                await logoutServer();
+                setUser(null);
+              })();
             }}
           />
         )}

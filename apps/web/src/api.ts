@@ -125,13 +125,37 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+/** Kode perangkat stabil per instalasi PWA (untuk membedakan sesi di server). */
+export function deviceCode(): string {
+  const key = 'gudangos.device';
+  let code = localStorage.getItem(key);
+  if (!code) {
+    code = `PWA-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    localStorage.setItem(key, code);
+  }
+  return code;
+}
+
 export async function login(email: string, password: string) {
-  const res = await api<{ token: string; user: User }>('/api/v1/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
+  const res = await api<{ token: string; user: User; session?: { id: string; device_code: string | null } }>(
+    '/api/v1/auth/login',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email, password, device_code: deviceCode(), platform: 'PWA' }),
+    },
+  );
   setSession(res.token, res.user);
   return res.user;
+}
+
+/** Cabut sesi di server, lalu hapus token lokal. */
+export async function logoutServer(): Promise<void> {
+  try {
+    await api('/api/v1/auth/logout', { method: 'POST' });
+  } catch {
+    /* sesi mungkin sudah dicabut admin — tetap bersihkan lokal */
+  }
+  clearSession();
 }
 
 /** true bila error disebabkan jaringan mati / server tak terjangkau (bukan penolakan server). */

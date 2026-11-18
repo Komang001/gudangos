@@ -95,13 +95,38 @@ export function openPrintable(html: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/** Kode perangkat stabil per instalasi (dipakai untuk membedakan sesi). */
+export function deviceCode(prefix = 'DESK'): string {
+  const key = 'gudangos.desk.device';
+  let code = localStorage.getItem(key);
+  if (!code) {
+    code = `${prefix}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    localStorage.setItem(key, code);
+  }
+  return code;
+}
+
 export async function login(email: string, password: string) {
-  const res = await api<{ token: string; user: User }>('/api/v1/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
+  const res = await api<{ token: string; user: User; session?: { id: string; device_code: string | null } }>(
+    '/api/v1/auth/login',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email, password, device_code: deviceCode(), platform: 'DESKTOP' }),
+    },
+  );
   setSession(res.token, res.user);
+  localStorage.setItem('gudangos.desk.session', res.session?.id ?? '');
   return res.user;
+}
+
+/** Cabut sesi di server (bukan hanya menghapus token di browser). */
+export async function logoutServer(): Promise<void> {
+  try {
+    await api('/api/v1/auth/logout', { method: 'POST' });
+  } catch {
+    /* sesi mungkin sudah mati — tetap lanjut hapus lokal */
+  }
+  clearSession();
 }
 
 export const fmtNum = (v: number | string | null | undefined, digits = 0): string => {

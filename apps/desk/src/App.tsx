@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { api, ApiError, clearSession, fmtDate, fmtNum, getUser, getToken, login, type User } from './api';
+import { api, ApiError, fmtDate, fmtNum, getUser, getToken, login, logoutServer, type User } from './api';
 
 import { AccessPage } from './AccessPage';
 import { MasterPage } from './MasterPage';
 import { MovementPage } from './MovementPage';
 import { QuarantinePage } from './QuarantinePage';
+import { SessionsPage } from './SessionsPage';
 
-type Page = 'ringkasan' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'akses';
+type Page = 'ringkasan' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
 
 const PAGE_TITLE: Record<Page, string> = {
   ringkasan: 'Ringkasan operasi',
@@ -21,6 +22,7 @@ const PAGE_TITLE: Record<Page, string> = {
   pesanan: 'Pesanan keluar',
   movement: 'Transfer antar gudang & retur',
   quarantine: 'Karantina & pelepasan QC',
+  sessions: 'Sesi & perangkat',
   akses: 'Akses & peran (RBAC)',
 };
 
@@ -166,6 +168,7 @@ export default function App() {
           {can('inventory.read') && (
             <NavItem active={page === 'quarantine'} onClick={() => setPage('quarantine')} label="Karantina & QC" />
           )}
+          <NavItem active={page === 'sessions'} onClick={() => setPage('sessions')} label="Sesi & perangkat" />
           {can('rbac.read') && (
             <NavItem active={page === 'akses'} onClick={() => setPage('akses')} label="Akses & peran" />
           )}
@@ -182,8 +185,8 @@ export default function App() {
           <button
             className="btn btn--ghost btn--sm"
             type="button"
-            onClick={() => {
-              clearSession();
+            onClick={async () => {
+              await logoutServer();
               setUser(null);
             }}
           >
@@ -231,6 +234,7 @@ export default function App() {
           {siteId && page === 'quarantine' && (
             <QuarantinePage siteId={siteId} canRelease={can('inventory.adjust.approve')} notify={notify} />
           )}
+          {page === 'sessions' && <SessionsPage canManage={can('user.manage')} notify={notify} />}
           {siteId && page === 'akses' && <AccessSection notify={notify} canManage={can('user.manage')} />}
         </section>
       </main>

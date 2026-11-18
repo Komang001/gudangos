@@ -31,13 +31,15 @@ export type TokenPayload = {
   tid: string;
   email: string;
   name: string;
+  /** ID sesi (uuid). Dipakai untuk mencabut token kapan saja. */
+  jti: string;
   iat: number;
   exp: number;
 };
 
 /** JWT HS256 tanpa dependensi eksternal. */
 export function signToken(
-  payload: { sub: string; tid: string; email: string; name: string },
+  payload: { sub: string; tid: string; email: string; name: string; jti: string },
   secret: string,
   ttlSeconds = 60 * 60 * 8,
 ): string {
