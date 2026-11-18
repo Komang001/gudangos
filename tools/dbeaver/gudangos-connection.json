@@ -1,0 +1,31 @@
+{
+  "_keterangan": "Entri koneksi tunggal untuk DBeaver. Dipakai oleh install-dbeaver-connection.mjs, atau bisa ditempel manual ke data-sources.json.",
+  "connection": {
+    "provider": "postgresql",
+    "driver": "postgres-jdbc",
+    "name": "gudangos (local)",
+    "save-password": false,
+    "show-system-objects": false,
+    "read-only": false,
+    "configuration": {
+      "host": "127.0.0.1",
+      "port": "55432",
+      "database": "gudangos",
+      "user": "postgres",
+      "url": "jdbc:postgresql://127.0.0.1:55432/gudangos",
+      "configurationType": "MANUAL",
+      "type": "dev",
+      "closeIdleConnection": false,
+      "provider-properties": {
+        "@dbeaver-show-non-default-db@": "false",
+        "@dbeaver-show-template-db@": "false",
+        "@dbeaver-show-unavailable-db@": "false",
+        "@dbeaver-show-all-objects@": "false"
+      },
+      "auth-model": "native"
+    },
+    "custom-properties": {
+      "resultset.maxrows": "10000"
+    }
+  }
+}

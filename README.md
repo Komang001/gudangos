@@ -93,6 +93,23 @@ Autentikasi: header `Authorization: Bearer <token>`. Otorisasi berbasis **permis
 - Outbound: 2 order (serial + non-serial) → alokasi FEFO → wave 4 task dengan urutan rute → picking → pengiriman → stok nol, serial `SHIPPED`, 2 order `CLOSED`, `qty_reserved` kembali 0.
 - Pengiriman ulang order yang sudah `CLOSED` ditolak (`409 invalid_state`) dan stok tidak bertambah.
 
+## Melihat isi database (DBeaver)
+
+Koneksi otomatis sudah ditambahkan ke DBeaver dengan nama **`gudangos (local)`**:
+
+```
+Host: 127.0.0.1   Port: 55432   Database: gudangos   User: postgres   Password: (kosong, mode dev)
+```
+
+Perintah ulang bila config DBeaver ter-reset atau dipakai di laptop lain:
+
+```bash
+node tools/dbeaver/install-dbeaver-connection.mjs --dry-run   # lihat dulu
+node tools/dbeaver/install-dbeaver-connection.mjs            # pasang + backup otomatis
+```
+
+Script itu hanya **menambah** satu entri, membuat backup `data-sources.json` lebih dulu, dan menolak jalan bila DBeaver sedang terbuka. Query siap pakai (stok per bin, ledger, isi wave, uji integritas, produktivitas) ada di `tools/dbeaver/gudangos-queries.sql`.
+
 ## Alur outbound (yang sudah jalan)
 
 ```
