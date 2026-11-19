@@ -46,6 +46,29 @@ def must(cond, label, extra=""):
         errors.append(label)
 
 
+def confirm_receipt(receipt_id):
+    """Konfirmasi dengan bukti scan (dock + barang + seri) sesuai kebijakan server."""
+    _, doc = call("GET", f"/api/v1/receipts/{receipt_id}", admin)
+    body = {
+        "scanned_location": doc.get("dock_code"),
+        "lines": [
+            {
+                "line_id": line["id"],
+                "scanned_item": line["sku"],
+                **({"scanned_serials": line["serials"]} if line.get("serials") else {}),
+            }
+            for line in doc["lines"]
+            if float(line["qty_received"]) > 0
+        ],
+    }
+    return call("POST", f"/api/v1/receipts/{receipt_id}/confirm", admin, body)
+
+
+def putaway_scan(task):
+    return {"scanned_item": task.get("sku"), "scanned_to_location": task.get("to_location")}
+
+
+
 st, login = call("POST", "/api/v1/auth/login", None, {"email": "admin@gudangos.local", "password": "Admin#12345"})
 admin = login["token"]
 sites = call("GET", "/api/v1/sites", admin)[1]["data"]
@@ -64,7 +87,7 @@ def putaway_open():
     for t in tasks:
         if t["task_type"] == "PUTAWAY" and t.get("item_id") == bulk["id"]:
             call("POST", f"/api/v1/tasks/{t['id']}/claim", admin, {})
-            call("POST", f"/api/v1/tasks/{t['id']}/complete", admin, {"note": "siapkan uji partial"})
+            call("POST", f"/api/v1/tasks/{t['id']}/complete", admin, {**putaway_scan(t), "note": "siapkan uji partial"})
 
 
 def receive(qty):
@@ -74,7 +97,7 @@ def receive(qty):
         "lines": [{"item_id": bulk["id"], "qty": qty, "uom_code": "PCS"}],
     })
     must(st == 201, "penerimaan uji dibuat", rec)
-    call("POST", f"/api/v1/receipts/{rec['id']}/confirm", admin, {})
+    confirm_receipt(rec["id"])
     putaway_open()
 
 

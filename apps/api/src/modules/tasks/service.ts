@@ -18,6 +18,10 @@ export type CompleteTaskBody = {
   qty_picked?: number;
   /** Alasan bila kurang: BIN_KOSONG / RUSAK / TIDAK_DITEMUKAN / LAIN. */
   short_reason?: string;
+  /** Putaway/isi-ulang: bin tujuan yang benar-benar dipindai. */
+  scanned_to_location?: string;
+  /** Seri yang dipindai saat menaruh (opsional, tetapi bila dikirim harus cocok). */
+  scanned_serials?: string[];
 };
 
 const norm = (v: string | null | undefined) => (v ?? '').trim().toUpperCase();
@@ -64,6 +68,7 @@ export async function completeTaskInTx(
   const toLocation = body.to_location_id ?? task.to_location_id;
   const tenantId = actor.tenantId;
   const userId = actor.userId;
+  let putawayEvidence: Record<string, unknown> | null = null;
 
   if (task.task_type === 'PUTAWAY' || task.task_type === 'REPLENISH') {
     if (!task.from_location_id || !toLocation || !task.item_id || !task.qty || !task.uom_code) {
@@ -73,6 +78,61 @@ export async function completeTaskInTx(
     // supaya laporan bisa membedakan pekerjaan penerimaan dari isi-ulang.
     const mv: 'PUTAWAY' | 'REPLENISH' = task.task_type === 'REPLENISH' ? 'REPLENISH' : 'PUTAWAY';
     const qty = Number(task.qty);
+
+    // ---- Verifikasi scan fisik: barang apa yang ditaruh, di bin mana -------
+    // Kebijakan per gudang (site.require_scan_putaway), bukan hardcode.
+    const policy = await c.query<{ require_scan_putaway: boolean }>(
+      `select require_scan_putaway from site where id = $1`,
+      [task.site_id],
+    );
+    const mustScanPutaway = policy.rows[0]?.require_scan_putaway ?? true;
+
+    if (mustScanPutaway) {
+      const trust = await c.query<{ sku: string; to_code: string | null; barcodes: string[] | null }>(
+        `select i.sku, tl.code as to_code,
+                (select array_agg(b.barcode) from item_barcode b where b.item_id = i.id) as barcodes
+           from item i left join location tl on tl.id = $2
+          where i.id = $1`,
+        [task.item_id, toLocation],
+      );
+      const expected = trust.rows[0];
+      if (!expected) throw new HttpError(409, 'Data barang untuk verifikasi tidak ditemukan', 'invalid_task');
+
+      if (!body.scanned_item) {
+        throw new HttpError(400, 'Scan barcode barang wajib sebelum menaruh', 'scan_required', {
+          expected: expected.sku,
+        });
+      }
+      const allowed = new Set([norm(expected.sku), ...(expected.barcodes ?? []).map((b) => norm(b))]);
+      if (!allowed.has(norm(body.scanned_item))) {
+        throw new HttpError(
+          409,
+          `Barang tidak cocok. Anda scan ${body.scanned_item}, seharusnya ${expected.sku}`,
+          'wrong_item',
+          { expected: expected.sku, scanned: body.scanned_item },
+        );
+      }
+
+      if (!body.scanned_to_location) {
+        throw new HttpError(400, 'Scan bin tujuan wajib sebelum menaruh', 'scan_required', {
+          expected: expected.to_code,
+        });
+      }
+      if (norm(body.scanned_to_location) !== norm(expected.to_code)) {
+        throw new HttpError(
+          409,
+          `Bin tujuan tidak cocok. Anda scan ${body.scanned_to_location}, seharusnya ${expected.to_code}`,
+          'wrong_destination',
+          { expected: expected.to_code, scanned: body.scanned_to_location },
+        );
+      }
+
+      putawayEvidence = {
+        scanned_item: body.scanned_item,
+        scanned_to_location: body.scanned_to_location,
+        ...(body.scanned_serials?.length ? { scanned_serials: body.scanned_serials } : {}),
+      };
+    }
     const tracking = await c.query<{ tracking_mode: string }>(
       `select tracking_mode from item where id = $1`,
       [task.item_id],
@@ -98,6 +158,20 @@ export async function completeTaskInTx(
           `Jumlah unit serial di lokasi transit tidak sesuai (${units.rows.length}/${Math.round(qty)})`,
           'serial_mismatch',
         );
+      }
+      // Bila operator memindai nomor seri, nomor itu harus benar-benar unit yang dipindah.
+      if (body.scanned_serials?.length) {
+        const scanned = body.scanned_serials.map(norm).sort();
+        const actual = units.rows.map((u) => norm(u.serial_no)).sort();
+        if (scanned.join('|') !== actual.join('|')) {
+          throw new HttpError(
+            409,
+            `Nomor seri tidak cocok dengan unit yang dipindah (${actual.join(', ')})`,
+            'wrong_serial',
+            { expected: actual, scanned },
+          );
+        }
+        if (putawayEvidence) putawayEvidence.scanned_serials = body.scanned_serials;
       }
       for (const unit of units.rows) {
         await postMovement(c, {
@@ -313,6 +387,13 @@ export async function completeTaskInTx(
       returning id::text, status::text, minutes_actual::text`,
     [taskId, userId, body.note ?? null],
   );
+
+  if (typeof putawayEvidence !== 'undefined' && putawayEvidence) {
+    await c.query(`update task set scan_evidence = $2::jsonb where id = $1`, [
+      taskId,
+      JSON.stringify(putawayEvidence),
+    ]);
+  }
 
   await c.query(
     `insert into audit_log (tenant_id, actor_user_id, action, entity_type, entity_id, after_data, ip_address)

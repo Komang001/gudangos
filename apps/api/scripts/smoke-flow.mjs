@@ -4,6 +4,7 @@
  *   login -> lihat site -> buat penerimaan -> konfirmasi -> task putaway -> selesaikan -> cek stok & ledger
  */
 const BASE = process.env.API_BASE ?? 'http://127.0.0.1:8080';
+import { confirmReceiptScanned, putawayScan } from './lib/scan.mjs';
 
 async function call(method, path, body, token) {
   const res = await fetch(`${BASE}${path}`, {
@@ -25,6 +26,9 @@ async function call(method, path, body, token) {
 }
 
 const step = (name) => console.log(`\n=== ${name} ===`);
+
+// adapter: helper memakai urutan (method, path, token, body)
+const apiJson = (method, path, token, body) => call(method, path, body, token);
 
 const login = await call('POST', '/api/v1/auth/login', {
   email: 'admin@gudangos.local',
@@ -63,7 +67,7 @@ const receipt = await call(
 step('4. buat penerimaan'); console.log(receipt.status, receipt.json);
 const receiptId = receipt.json.id;
 
-const confirm = await call('POST', `/api/v1/receipts/${receiptId}/confirm`, {}, token);
+const confirm = await confirmReceiptScanned(apiJson, token, receiptId);
 step('5. konfirmasi penerimaan'); console.log(confirm.status, JSON.stringify(confirm.json, null, 2));
 
 const tasks = await call('GET', '/api/v1/tasks?status=OPEN', null, token);
@@ -73,7 +77,7 @@ for (const t of tasks.json.data) console.log(` - ${t.task_type} ${t.sku} qty=${t
 let done = 0;
 for (const t of tasks.json.data) {
   const claim = await call('POST', `/api/v1/tasks/${t.id}/claim`, {}, token);
-  const complete = await call('POST', `/api/v1/tasks/${t.id}/complete`, { note: 'smoke test' }, token);
+  const complete = await call('POST', `/api/v1/tasks/${t.id}/complete`, { note: 'smoke test', ...putawayScan(t) }, token);
   if (claim.status === 200 && complete.status === 200) done += 1;
   else console.log('  gagal:', t.id, claim.status, complete.status, JSON.stringify(complete.json));
 }

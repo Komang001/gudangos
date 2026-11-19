@@ -11,6 +11,11 @@
  *   API_BASE=http://127.0.0.1:8080 node apps/api/scripts/seed-stock.mjs
  */
 const BASE = process.env.API_BASE ?? 'http://127.0.0.1:8080';
+import { confirmReceiptScanned, putawayScan } from './lib/scan.mjs';
+
+// adapter: helper memakai urutan (method, path, token, body)
+const apiJson = (method, path, token, body) => call(method, path, body, token);
+
 const MIN_QTY = Number(process.env.SEED_MIN_QTY ?? 60);
 
 async function call(method, path, body, token) {
@@ -77,7 +82,7 @@ const receipt = await call(
 );
 if (receipt.status !== 201) fail('buat penerimaan', receipt);
 
-const confirm = await call('POST', `/api/v1/receipts/${receipt.json.id}/confirm`, {}, token);
+const confirm = await confirmReceiptScanned(apiJson, token, receipt.json.id);
 if (confirm.status !== 200) fail('konfirmasi penerimaan', confirm);
 console.log(`penerimaan ${receipt.json.receipt_no ?? receipt.json.id} dikonfirmasi`);
 
@@ -87,7 +92,7 @@ let done = 0;
 for (const t of tasks.json.data) {
   if (t.site_id && t.site_id !== site.id) continue;
   const claim = await call('POST', `/api/v1/tasks/${t.id}/claim`, {}, token);
-  const complete = await call('POST', `/api/v1/tasks/${t.id}/complete`, { note: 'seed stok uji' }, token);
+  const complete = await call('POST', `/api/v1/tasks/${t.id}/complete`, { note: 'seed stok uji', ...putawayScan(t) }, token);
   if (claim.status === 200 && complete.status === 200) done += 1;
   else console.warn(`  task ${t.id} gagal: claim=${claim.status} complete=${complete.status} ${JSON.stringify(complete.json)}`);
 }

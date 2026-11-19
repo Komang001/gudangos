@@ -393,7 +393,7 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
   const steps = useMemo(() => {
     if (!task) return [] as { key: string; label: string; hint: string; expected: (string | null | undefined)[] }[];
     const itemCodes = [task.barcode, task.serial_no, task.sku];
-    if (task.task_type === 'PUTAWAY') {
+    if (task.task_type === 'PUTAWAY' || task.task_type === 'REPLENISH') {
       return [
         { key: 'item', label: 'Scan barang', hint: `${task.sku} — ${task.name ?? ''}`, expected: itemCodes },
         { key: 'dest', label: 'Scan bin tujuan', hint: `Taruh di ${task.to_location}`, expected: [task.to_location] },
@@ -457,6 +457,16 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
     setBusy(true);
     setError(null);
     const txn = newTxnId();
+    // Putaway/isi-ulang: server memverifikasi barang & bin tujuan yang dipindai.
+    const putawayPayload =
+      task.task_type === 'PUTAWAY' || task.task_type === 'REPLENISH'
+        ? { scanned_item: scans.item, scanned_to_location: scans.dest }
+        : {};
+    // PICK: nama field berbeda karena yang dipindai adalah bin asal.
+    const pickScanPayload =
+      task.task_type === 'PICK'
+        ? { scanned_location: scans.src, scanned_item: scans.item, scanned_serial: scans.serial }
+        : {};
     // Hanya kirim bila memang menyimpang dari tugas, supaya jejak audit bersih.
     const pickedPayload =
       task.task_type === 'PICK' && qtyPicked !== '' && pickedQty !== plannedQty
@@ -469,9 +479,8 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
         body: JSON.stringify({
           note: note || undefined,
           client_txn_id: txn,
-          scanned_location: scans.src,
-          scanned_item: scans.item,
-          scanned_serial: scans.serial,
+          ...pickScanPayload,
+          ...putawayPayload,
           ...pickedPayload,
         }),
       });
@@ -486,9 +495,8 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
           payload: {
             task_id: id,
             note: note || undefined,
-            scanned_location: scans.src,
-            scanned_item: scans.item,
-            scanned_serial: scans.serial,
+            ...pickScanPayload,
+            ...putawayPayload,
             ...pickedPayload,
           },
           label: `${TYPE_LABEL[task.task_type] ?? task.task_type} ${task.sku ?? ''}`,

@@ -8,6 +8,11 @@
  *   5. KPI: dock-to-stock, produktivitas picking, backlog, akurasi
  */
 const BASE = process.env.API_BASE ?? 'http://127.0.0.1:8080';
+import { confirmReceiptScanned, putawayScan } from './lib/scan.mjs';
+
+// adapter: helper memakai urutan (method, path, token, body)
+const apiJson = (method, path, token, body) => call(method, path, body, token);
+
 
 async function call(method, path, body, token) {
   const res = await fetch(`${BASE}${path}`, {
@@ -50,7 +55,7 @@ const rec = await call('POST', '/api/v1/receipts', {
   lines: [{ item_id: bearing.id, qty: 40, uom_code: 'PCS' }],
 }, admin);
 must(rec.status === 201, 'buat penerimaan bearing', rec.json);
-const conf = await call('POST', `/api/v1/receipts/${rec.json.id}/confirm`, {}, admin);
+const conf = await confirmReceiptScanned(apiJson, admin, rec.json.id);
 must(conf.status === 200, 'konfirmasi penerimaan', conf.json);
 
 // siapkan daftar bin untuk uji interleaving sebelum tugas diselesaikan
@@ -69,7 +74,7 @@ console.log('posisi operator:', farBin?.code, '| dipilih:', JSON.stringify(next.
 const storageLoc = allLocs.find((l) => l.purpose === 'STORAGE');
 for (const t of conf.json.putaway_tasks) {
   await call('POST', `/api/v1/tasks/${t.task_id}/claim`, {}, admin);
-  const done = await call('POST', `/api/v1/tasks/${t.task_id}/complete`, { to_location_id: storageLoc.id }, admin);
+  const done = await call('POST', `/api/v1/tasks/${t.task_id}/complete`, { to_location_id: storageLoc.id, ...putawayScan(t, storageLoc.code) }, admin);
   must(done.status === 200, 'selesaikan putaway ke storage', done.json);
 }
 step('1. stok masuk ke zona storage');
@@ -94,7 +99,7 @@ if (sug.json.data.some((s) => s.taskable_qty > 0)) {
   for (const t of run.json.tasks) {
     const claim = await call('POST', `/api/v1/tasks/${t.task_id}/claim`, {}, picker);
     must(claim.status === 200, 'claim replenish', claim.json);
-    const done = await call('POST', `/api/v1/tasks/${t.task_id}/complete`, {}, picker);
+    const done = await call('POST', `/api/v1/tasks/${t.task_id}/complete`, { ...putawayScan({ sku: t.sku, to_location: t.to }) }, picker);
     must(done.status === 200, 'selesaikan replenish', done.json);
   }
 
@@ -120,11 +125,11 @@ const oilRec = await call('POST', '/api/v1/receipts', {
   lines: [{ item_id: oil.id, qty: 10, uom_code: 'LTR', lot_no: 'LOT-EXP-01', expiry_date: new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10) }],
 }, admin);
 must(oilRec.status === 201, 'terima oli dengan expiry dekat', oilRec.json);
-const oilConf = await call('POST', `/api/v1/receipts/${oilRec.json.id}/confirm`, {}, admin);
+const oilConf = await confirmReceiptScanned(apiJson, admin, oilRec.json.id);
 must(oilConf.status === 200, 'konfirmasi oli', oilConf.json);
 for (const t of oilConf.json.putaway_tasks) {
   await call('POST', `/api/v1/tasks/${t.task_id}/claim`, {}, admin);
-  await call('POST', `/api/v1/tasks/${t.task_id}/complete`, {}, admin);
+  await call('POST', `/api/v1/tasks/${t.task_id}/complete`, { ...putawayScan(t) }, admin);
 }
 
 const exp = await call('GET', `/api/v1/inventory/expiring?days=30&site_id=${site.id}`, null, admin);

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { confirmReceiptScanned, putawayScan } from './lib/scan.mjs';
 /**
  * Uji jalur offline: penyelesaian tugas dikirim lewat POST /api/v1/sync/batch
  * (bukan /tasks/:id/complete), persis seperti PWA saat jaringan sempat mati.
@@ -52,7 +53,7 @@ const rec = await call('POST', '/api/v1/receipts', {
   lines: [{ item_id: bearing.id, qty: 12, uom_code: 'PCS' }],
 }, admin);
 must(rec.status === 201, 'buat penerimaan', rec.json);
-const conf = await call('POST', `/api/v1/receipts/${rec.json.id}/confirm`, {}, admin);
+const conf = await confirmReceiptScanned((m, p2, t, b) => call(m, p2, b, t), admin, rec.json.id);
 must(conf.status === 200, 'konfirmasi penerimaan', conf.json);
 const taskId = conf.json.putaway_tasks[0].task_id;
 step('1. penerimaan dibuat');
@@ -73,7 +74,17 @@ const batch = {
   batch_uuid: batchUuid,
   device_code: 'PWA-DEMO-01',
   operations: [
-    { client_txn_id: opTxn, type: 'TASK_COMPLETE', payload: { task_id: taskId, note: 'dikerjakan offline' } },
+    {
+      client_txn_id: opTxn,
+      type: 'TASK_COMPLETE',
+      // Perangkat offline juga wajib membawa bukti scan — jalur antrean tidak boleh
+      // menjadi celah untuk melewati verifikasi.
+      payload: {
+        task_id: taskId,
+        note: 'dikerjakan offline',
+        ...putawayScan(conf.json.putaway_tasks[0]),
+      },
+    },
   ],
 };
 

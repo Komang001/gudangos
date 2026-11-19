@@ -465,8 +465,12 @@ paths:
       tags: [tasking]
       summary: Selesaikan tugas dan pindahkan stok
       description: |
-        Untuk PUTAWAY: stok keluar dari lokasi transit, masuk ke bin tujuan,
+        Untuk PUTAWAY/REPLENISH: stok keluar dari lokasi transit, masuk ke bin tujuan,
         posisi unit serial diperbarui, dan waktu kerja tercatat untuk labor metric.
+        Bila `site.require_scan_putaway` aktif (default), `scanned_item` dan
+        `scanned_to_location` wajib cocok dengan tugas → 400 `scan_required`,
+        409 `wrong_item` / `wrong_destination`; nomor seri yang dikirim harus unit yang
+        benar-benar dipindah (`wrong_serial`). Bukti disimpan di `task.scan_evidence`.
         `client_txn_id` membuat pengiriman ulang dari perangkat offline aman (idempoten).
 
         Untuk PICK: operator WAJIB mengirim hasil scan fisik. Server menolak bila
@@ -495,6 +499,13 @@ paths:
                 scanned_location: { type: string, description: 'hasil scan kode bin asal (wajib untuk PICK)' }
                 scanned_item: { type: string, description: 'hasil scan barcode/SKU (wajib untuk PICK)' }
                 scanned_serial: { type: string, description: 'hasil scan nomor seri (wajib bila unit berseri)' }
+                scanned_to_location:
+                  type: string
+                  description: 'putaway/isi-ulang: kode bin tujuan yang dipindai (wajib bila site.require_scan_putaway)'
+                scanned_serials:
+                  type: array
+                  items: { type: string }
+                  description: 'putaway: nomor seri yang dipindai (opsional, tetapi bila dikirim harus cocok)'
                 qty_picked:
                   type: number
                   minimum: 0

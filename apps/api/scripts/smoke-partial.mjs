@@ -15,6 +15,11 @@
 import pg from 'pg';
 
 const BASE = process.env.API_BASE ?? 'http://127.0.0.1:8080';
+import { confirmReceiptScanned, putawayScan } from './lib/scan.mjs';
+
+// adapter: helper memakai urutan (method, path, token, body)
+const apiJson = (method, path, token, body) => req(method, path, token, body);
+
 const DB = process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:55432/gudangos';
 
 let pass = 0;
@@ -76,14 +81,14 @@ async function makeStock(itemId, qty, serials = null) {
     lines: [{ item_id: itemId, qty, uom_code: 'PCS', ...(serials ? { serials } : {}) }],
   });
   if (rec.status !== 201) throw new Error(`gagal buat penerimaan: ${JSON.stringify(rec.json)}`);
-  const conf = await req('POST', `/api/v1/receipts/${rec.json.id}/confirm`, admin, {});
+  const conf = await confirmReceiptScanned(apiJson, admin, rec.json.id);
   if (conf.status !== 200) throw new Error(`gagal konfirmasi: ${JSON.stringify(conf.json)}`);
 
   const open = (await req('GET', '/api/v1/tasks?status=OPEN', admin)).json.data ?? [];
   const putaway = open.filter((t) => t.task_type === 'PUTAWAY' && t.item_id === itemId);
   for (const t of putaway) {
     await req('POST', `/api/v1/tasks/${t.id}/claim`, admin, {});
-    const done = await req('POST', `/api/v1/tasks/${t.id}/complete`, admin, { note: 'siapkan stok uji' });
+    const done = await req('POST', `/api/v1/tasks/${t.id}/complete`, admin, { note: 'siapkan stok uji', ...putawayScan(t) });
     if (done.status !== 200) throw new Error(`putaway gagal: ${JSON.stringify(done.json)}`);
   }
   return rec.json.id;

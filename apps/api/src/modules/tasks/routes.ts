@@ -14,6 +14,9 @@ const completeSchema = z.object({
   /** short pick: jumlah yang benar-benar diambil, plus alasannya bila kurang */
   qty_picked: z.number().min(0).optional(),
   short_reason: z.string().max(120).optional(),
+  /** putaway/isi-ulang: bukti scan bin tujuan dan (opsional) nomor seri */
+  scanned_to_location: z.string().max(64).optional(),
+  scanned_serials: z.array(z.string().min(1)).optional(),
 });
 
 export async function taskRoutes(app: FastifyInstance) {

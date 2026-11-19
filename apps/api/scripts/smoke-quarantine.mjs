@@ -14,6 +14,11 @@
 import pg from 'pg';
 
 const BASE = process.env.API_BASE ?? 'http://127.0.0.1:8080';
+import { confirmReceiptScanned, putawayScan } from './lib/scan.mjs';
+
+// adapter: helper memakai urutan (method, path, token, body)
+const apiJson = (method, path, token, body) => req(method, path, token, body);
+
 const DB = process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:55432/gudangos';
 const PREFIX = 'QC-';
 
@@ -154,12 +159,12 @@ if (!shipped && serialItem) {
   check('terima 1 unit berseri untuk uji -> 201', rec.status === 201, JSON.stringify(rec.json).slice(0, 200));
 
   if (rec.status === 201) {
-    await req('POST', `/api/v1/receipts/${rec.json.id}/confirm`, admin, {});
+    await confirmReceiptScanned(apiJson, admin, rec.json.id);
     const allPuts = (await req('GET', '/api/v1/tasks?status=OPEN&type=PUTAWAY', admin)).json.data;
     const puts = allPuts.filter((t) => t.sku === serialItem.sku);
     for (const t of puts) {
       await req('POST', `/api/v1/tasks/${t.id}/claim`, admin, {});
-      await req('POST', `/api/v1/tasks/${t.id}/complete`, admin, {});
+      await req('POST', `/api/v1/tasks/${t.id}/complete`, admin, { ...putawayScan(t) });
     }
 
     const o = await req('POST', '/api/v1/orders', admin, {

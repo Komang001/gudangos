@@ -6,6 +6,11 @@
  * Bisa juga dijalankan mandiri: script ini menerima stok dulu lewat API.
  */
 const BASE = process.env.API_BASE ?? 'http://127.0.0.1:8080';
+import { confirmReceiptScanned, putawayScan } from './lib/scan.mjs';
+
+// adapter: helper memakai urutan (method, path, token, body)
+const apiJson = (method, path, token, body) => call(method, path, body, token);
+
 
 async function call(method, path, body, token) {
   const res = await fetch(`${BASE}${path}`, {
@@ -72,12 +77,12 @@ if (stockOf(laptop.sku) < 2 || stockOf(bearing.sku) < 50) {
     token,
   );
   must(rec.status === 201, 'buat penerimaan', rec.json);
-  const conf = await call('POST', `/api/v1/receipts/${rec.json.id}/confirm`, {}, token);
+  const conf = await confirmReceiptScanned(apiJson, token, rec.json.id);
   must(conf.status === 200, 'konfirmasi penerimaan', conf.json);
   for (const t of conf.json.putaway_tasks) {
     const claim = await call('POST', `/api/v1/tasks/${t.task_id}/claim`, {}, token);
     must(claim.status === 200, 'claim putaway', claim.json);
-    const done = await call('POST', `/api/v1/tasks/${t.task_id}/complete`, {}, token);
+    const done = await call('POST', `/api/v1/tasks/${t.task_id}/complete`, { ...putawayScan(t) }, token);
     must(done.status === 200, 'complete putaway', done.json);
   }
   available = await call('GET', '/api/v1/inventory/available', null, token);

@@ -7,8 +7,9 @@ import { MasterPage } from './MasterPage';
 import { MovementPage } from './MovementPage';
 import { QuarantinePage } from './QuarantinePage';
 import { SessionsPage } from './SessionsPage';
+import { ReceivingPage } from './ReceivingPage';
 
-type Page = 'ringkasan' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
+type Page = 'ringkasan' | 'terima' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
 
 const PAGE_TITLE: Record<Page, string> = {
   ringkasan: 'Ringkasan operasi',
@@ -19,6 +20,7 @@ const PAGE_TITLE: Record<Page, string> = {
   isiulang: 'Isi ulang bin picking',
   kedaluwarsa: 'Kedaluwarsa & FEFO',
   slotting: 'Slotting ABC',
+  terima: 'Penerimaan barang',
   pesanan: 'Pesanan keluar',
   movement: 'Transfer antar gudang & retur',
   quarantine: 'Karantina & pelepasan QC',
@@ -149,6 +151,9 @@ export default function App() {
 
         <nav className="nav">
           <NavItem active={page === 'ringkasan'} onClick={() => setPage('ringkasan')} label="Ringkasan" />
+          {can('receipt.read') && (
+            <NavItem active={page === 'terima'} onClick={() => setPage('terima')} label="Penerimaan" />
+          )}
           {can('item.read') && <NavItem active={page === 'master'} onClick={() => setPage('master')} label="Master data" />}
           <NavItem active={page === 'stok'} onClick={() => setPage('stok')} label="Stok & lokasi" />
           <NavItem active={page === 'tugas'} onClick={() => setPage('tugas')} label="Tugas & wave" />
@@ -227,6 +232,9 @@ export default function App() {
           {siteId && page === 'isiulang' && <ReplenishPage {...ctx} />}
           {siteId && page === 'kedaluwarsa' && <ExpiryPage {...ctx} />}
           {siteId && page === 'slotting' && <SlottingPage {...ctx} />}
+          {siteId && page === 'terima' && (
+            <ReceivingPage siteId={siteId} notify={notify} canConfirm={can('receipt.confirm')} />
+          )}
           {siteId && page === 'pesanan' && <OrdersPage {...ctx} />}
           {siteId && page === 'movement' && (
             <MovementPage siteId={siteId} sites={sites.data?.data ?? []} can={can} notify={notify} />

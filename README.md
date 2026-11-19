@@ -381,7 +381,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 12 suite berurutan
+node scripts/smoke-all.mjs                               # 13 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -460,6 +460,32 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
 
+## Verifikasi scan di penerimaan & putaway (menutup lubang di hulu)
+
+Picking sudah wajib scan sejak awal, tetapi pintu masuk barang masih bisa diketik manual — dan di situlah akar semua kesalahan hilir: barang salah diterima, seri salah ketik, barang masuk bin salah. Sekarang:
+
+| Titik | Yang wajib cocok | Ditolak dengan |
+|---|---|---|
+| Konfirmasi penerimaan | kode dock, barcode/SKU tiap baris, nomor seri (persis sama dengan dokumen) | `400 scan_required`, `409 wrong_location`, `409 wrong_item`, `409 wrong_serial` |
+| Putaway / isi ulang | barcode/SKU + kode bin tujuan (seri opsional, tetapi bila dikirim harus cocok) | `400 scan_required`, `409 wrong_item`, `409 wrong_destination`, `409 wrong_serial` |
+
+Yang penting:
+
+- **Stok tidak bertambah sebelum verifikasi lolos.** Konfirmasi yang gagal tidak meninggalkan jejak stok, tidak membuat tugas putaway, dan tidak mengubah dokumen.
+- **Kewajiban scan adalah kebijakan database**, kolom `site.require_scan_receipt` dan `site.require_scan_putaway`. Gudang yang masih pakai input manual bisa mematikannya lewat SQL tanpa menyentuh kode — dan `smoke-scan-inbound` membuktikan kedua arah (dimatikan → tanpa scan diterima, dinyalakan → ditolak).
+- **Bukti disimpan, bukan hanya divalidasi**: `receipt.scan_evidence` + `receipt.scanned_at`, `task.scan_evidence`, dan `audit_log` (`receipt.confirm` mencatat `scan_required` serta jumlah baris yang dipindai).
+- **Jalur offline tidak jadi celah.** Antrean `POST /sync/batch` membawa bukti scan yang sama, jadi perangkat yang sempat putus jaringan tidak bisa melewati verifikasi.
+- **Halaman Penerimaan** di dashboard: buat dokumen (PO, pemasok, baris + nomor seri), lalu scan dock/barang/seri dan konfirmasi. Salah satu tidak cocok → pesan jelas, contoh: *"Dock tidak cocok. Anda scan DOCK-SALAH, seharusnya DOCK-01"*.
+
+### Verifikasi
+
+```bash
+node apps/api/scripts/smoke-scan-inbound.mjs                 # 26 asersi
+python apps/desk/scripts/ui-check-receiving.py               # halaman penerimaan + penolakan scan salah
+```
+
+`smoke-scan-inbound.mjs` membuktikan: konfirmasi tanpa scan ditolak, dock salah ditolak, baris belum discan ditolak, barcode salah ditolak, jumlah seri kurang ditolak, seri asing ditolak, **stok tetap tidak berubah pada semua percobaan gagal**, konfirmasi benar menyimpan bukti + membuat tugas, putaway tanpa scan/bin salah ditolak, dan kebijakan per gudang bekerja dua arah.
+
 ## Kirim sebagian & backorder (stok jarang lengkap)
 
 Dulu satu baris kurang membuat seluruh pengiriman ditolak — orang lalu "memaksa" stok lewat penyesuaian manual, dan akurasi rusak dari situ. Sekarang:
@@ -500,8 +526,8 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0011` di database kosong → seed akun demo → API dijalankan → **12 smoke test (239 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **8 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0012` di database kosong → seed akun demo → API dijalankan → **13 smoke test (265 asersi)** |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **11 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 

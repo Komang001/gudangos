@@ -20,6 +20,7 @@ const apiBase = process.env.API_BASE ?? 'http://127.0.0.1:8080';
 
 const suites = [
   ['smoke-flow', 'inbound: terima barang, putaway, selesaikan task'],
+  ['smoke-scan-inbound', 'scan penerimaan & putaway + kebijakan per gudang'],
   ['smoke-counting', 'cycle count + approval (butuh stok dari inbound)'],
   ['smoke-transfers-returns', 'transfer antar gudang + retur pelanggan'],
   ['smoke-outbound', 'alokasi, wave picking, shipment'],

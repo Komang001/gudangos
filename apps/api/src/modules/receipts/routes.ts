@@ -13,6 +13,26 @@ const lineSchema = z.object({
   serials: z.array(z.string().min(1)).optional(),
 });
 
+const normCode = (v: string | null | undefined) => (v ?? '').trim().toUpperCase();
+
+const confirmSchema = z
+  .object({
+    /** kode bin/dock tempat barang benar-benar diturunkan */
+    scanned_location: z.string().max(64).optional(),
+    note: z.string().max(500).optional(),
+    /** bukti per baris: barang apa yang dipindai, seri apa yang dibaca */
+    lines: z
+      .array(
+        z.object({
+          line_id: z.string().uuid(),
+          scanned_item: z.string().max(64).optional(),
+          scanned_serials: z.array(z.string().min(1)).optional(),
+        }),
+      )
+      .optional(),
+  })
+  .optional();
+
 const createSchema = z.object({
   site_id: z.string().uuid(),
   supplier_id: z.string().uuid().optional(),
@@ -45,14 +65,31 @@ export async function receiptRoutes(app: FastifyInstance) {
       requirePerm(ctx, 'receipt.read');
       const { id } = req.params as { id: string };
       const header = await q1(
-        `select r.id::text, r.receipt_no, r.status, r.received_at
-           from receipt r where r.id = $1 and r.tenant_id = $2`,
+        `select r.id::text, r.receipt_no, r.status, r.received_at, r.scanned_at,
+                r.scan_evidence,
+                r.dock_location_id::text,
+                coalesce(
+                  dl.code,
+                  (select l.code from location l join zone z on z.id = l.zone_id
+                    where z.site_id = r.site_id and z.purpose in ('RECEIVING','STAGING')
+                    order by l.code limit 1)
+                ) as dock_code,
+                s.code as site_code, s.name as site_name,
+                s.require_scan_receipt, s.require_scan_putaway
+           from receipt r
+           join site s on s.id = r.site_id
+           left join location dl on dl.id = r.dock_location_id
+          where r.id = $1 and r.tenant_id = $2`,
         [id, ctx.tid],
       );
       if (!header) throw new HttpError(404, 'Penerimaan tidak ditemukan', 'not_found');
       const lines = await q(
         `select rl.id::text, rl.line_no, i.sku, i.name, i.tracking_mode, rl.qty_received,
-                rl.qty_rejected, rl.uom_code, lo.lot_no
+                rl.qty_rejected, rl.uom_code, lo.lot_no,
+                (select array_agg(s.serial_no order by s.serial_no)
+                   from receipt_serial rs join serial s on s.id = rs.serial_id
+                  where rs.receipt_line_id = rl.id) as serials,
+                (select array_agg(b.barcode) from item_barcode b where b.item_id = i.id) as barcodes
            from receipt_line rl
            join item i on i.id = rl.item_id
            left join lot lo on lo.id = rl.lot_id
@@ -170,6 +207,7 @@ export async function receiptRoutes(app: FastifyInstance) {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'receipt.confirm');
       const { id } = req.params as { id: string };
+      const body = confirmSchema.parse(req.body ?? {});
 
       const summary = await tx(async (c) => {
         const head = await c.query<{
@@ -199,13 +237,99 @@ export async function receiptRoutes(app: FastifyInstance) {
 
         const lines = await c.query<{
           id: string; item_id: string; qty_received: string; uom_code: string;
-          tracking_mode: string; sku: string; lot_id: string | null;
+          tracking_mode: string; sku: string; lot_id: string | null; barcodes: string[] | null;
         }>(
-          `select rl.id::text, rl.item_id, rl.qty_received, rl.uom_code, i.tracking_mode, i.sku, rl.lot_id::text as lot_id
+          `select rl.id::text, rl.item_id, rl.qty_received, rl.uom_code, i.tracking_mode, i.sku,
+                  rl.lot_id::text as lot_id,
+                  (select array_agg(b.barcode) from item_barcode b where b.item_id = i.id) as barcodes
              from receipt_line rl join item i on i.id = rl.item_id
             where rl.receipt_id = $1 order by rl.line_no`,
           [id],
         );
+
+        // ---- Verifikasi scan fisik penerimaan (kebijakan per gudang) ----------
+        // Tanpa ini, barang bisa masuk sistem tanpa pernah dicocokkan dengan fisik.
+        const policy = await c.query<{ require_scan_receipt: boolean }>(
+          `select require_scan_receipt from site where id = $1`,
+          [receipt.site_id],
+        );
+        const mustScan = policy.rows[0]?.require_scan_receipt ?? true;
+        const evidence: {
+          scanned_location?: string;
+          dock_code?: string | null;
+          lines: { line_id: string; sku: string; scanned_item?: string; scanned_serials?: string[] }[];
+        } = { lines: [] };
+
+        if (mustScan) {
+          const dock = await c.query<{ code: string }>(`select code from location where id = $1`, [stagingId]);
+          const dockCode = dock.rows[0]?.code ?? null;
+          evidence.dock_code = dockCode;
+
+          if (!body?.scanned_location) {
+            throw new HttpError(400, 'Scan bin/dock penerimaan wajib dilakukan', 'scan_required', {
+              expected: dockCode,
+            });
+          }
+          if (normCode(body.scanned_location) !== normCode(dockCode)) {
+            throw new HttpError(
+              409,
+              `Dock tidak cocok. Anda scan ${body.scanned_location}, seharusnya ${dockCode}`,
+              'wrong_location',
+              { expected: dockCode, scanned: body.scanned_location },
+            );
+          }
+          evidence.scanned_location = body.scanned_location;
+
+          const scannedByLine = new Map((body?.lines ?? []).map((l) => [l.line_id, l]));
+          for (const line of lines.rows) {
+            if (Number(line.qty_received) <= 0) continue;
+            const scan = scannedByLine.get(line.id);
+            if (!scan?.scanned_item) {
+              throw new HttpError(
+                400,
+                `Barang ${line.sku} belum discan. Scan barcode barang sebelum konfirmasi.`,
+                'scan_required',
+                { line_id: line.id, sku: line.sku },
+              );
+            }
+            const allowed = new Set([normCode(line.sku), ...(line.barcodes ?? []).map((b) => normCode(b))]);
+            if (!allowed.has(normCode(scan.scanned_item))) {
+              throw new HttpError(
+                409,
+                `Barang tidak cocok. Anda scan ${scan.scanned_item}, seharusnya ${line.sku}`,
+                'wrong_item',
+                { expected: line.sku, scanned: scan.scanned_item, line_id: line.id },
+              );
+            }
+
+            const declared = await c.query<{ serial_no: string }>(
+              `select s.serial_no from receipt_serial rs join serial s on s.id = rs.serial_id
+                where rs.receipt_line_id = $1 order by s.serial_no`,
+              [line.id],
+            );
+            let scannedSerials: string[] = [];
+            if (declared.rows.length > 0) {
+              const want = declared.rows.map((r) => normCode(r.serial_no)).sort();
+              scannedSerials = (scan.scanned_serials ?? []).map((s) => s.trim()).filter(Boolean);
+              const got = scannedSerials.map((s) => normCode(s)).sort();
+              if (got.length !== want.length || got.join('|') !== want.join('|')) {
+                throw new HttpError(
+                  409,
+                  `Nomor seri tidak cocok untuk ${line.sku}. Harus ${want.length} unit: ${want.join(', ')}`,
+                  'wrong_serial',
+                  { expected: want, scanned: got, line_id: line.id },
+                );
+              }
+            }
+            evidence.lines.push({
+              line_id: line.id,
+              sku: line.sku,
+              scanned_item: scan.scanned_item,
+              ...(scannedSerials.length ? { scanned_serials: scannedSerials } : {}),
+            });
+          }
+        }
+        // ----------------------------------------------------------------------
 
         const tasks: { task_id: string; sku: string; qty: number; to_location: string; policy: string }[] = [];
 
@@ -263,10 +387,27 @@ export async function receiptRoutes(app: FastifyInstance) {
           `update receipt set status = 'CLOSED', received_at = now(), received_by = $2 where id = $1`,
           [id, ctx.sub],
         );
+        if (mustScan) {
+          await c.query(`update receipt set scanned_at = now(), scan_evidence = $2::jsonb where id = $1`, [
+            id,
+            JSON.stringify(evidence),
+          ]);
+        }
+
         await c.query(
           `insert into audit_log (tenant_id, actor_user_id, action, entity_type, entity_id, after_data, ip_address)
            values ($1,$2,'receipt.confirm','receipt',$3,$4::jsonb,$5::inet)`,
-          [ctx.tid, ctx.sub, id, JSON.stringify({ tasks: tasks.length }), req.ip],
+          [
+            ctx.tid,
+            ctx.sub,
+            id,
+            JSON.stringify({
+              tasks: tasks.length,
+              scan_required: mustScan,
+              scanned_lines: evidence.lines.length,
+            }),
+            req.ip,
+          ],
         );
         await c.query(
           `insert into outbox_event (tenant_id, event_type, aggregate_type, aggregate_id, payload)

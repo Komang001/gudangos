@@ -46,6 +46,29 @@ def must(cond, label, extra=""):
         errors.append(label)
 
 
+def confirm_receipt(receipt_id):
+    """Konfirmasi dengan bukti scan (dock + barang + seri) sesuai kebijakan server."""
+    _, doc = call("GET", f"/api/v1/receipts/{receipt_id}", admin)
+    body = {
+        "scanned_location": doc.get("dock_code"),
+        "lines": [
+            {
+                "line_id": line["id"],
+                "scanned_item": line["sku"],
+                **({"scanned_serials": line["serials"]} if line.get("serials") else {}),
+            }
+            for line in doc["lines"]
+            if float(line["qty_received"]) > 0
+        ],
+    }
+    return call("POST", f"/api/v1/receipts/{receipt_id}/confirm", admin, body)
+
+
+def putaway_scan(task):
+    return {"scanned_item": task.get("sku"), "scanned_to_location": task.get("to_location")}
+
+
+
 _, login = call("POST", "/api/v1/auth/login", None, {"email": "admin@gudangos.local", "password": "Admin#12345"})
 admin = login["token"]
 site = next(s for s in call("GET", "/api/v1/sites", admin)[1]["data"] if s["code"] == "WH-JKT")
@@ -62,7 +85,7 @@ def finish_putaway():
     for t in call("GET", "/api/v1/tasks?status=OPEN", admin)[1]["data"]:
         if t["task_type"] == "PUTAWAY" and t.get("item_id") == bulk["id"]:
             call("POST", f"/api/v1/tasks/{t['id']}/claim", admin, {})
-            call("POST", f"/api/v1/tasks/{t['id']}/complete", admin, {"note": "siapkan uji short pick"})
+            call("POST", f"/api/v1/tasks/{t['id']}/complete", admin, {**putaway_scan(t), "note": "siapkan uji short pick"})
 
 
 # Barang khusus uji: antrean operator sering berisi tugas lain untuk SKU yang sama,
@@ -84,7 +107,7 @@ _, rec = call("POST", "/api/v1/receipts", admin, {
     "lines": [{"item_id": test_item["id"], "qty": 5, "uom_code": "PCS"}],
 })
 must(bool(rec.get("id")), "penerimaan uji dibuat", rec)
-call("POST", f"/api/v1/receipts/{rec['id']}/confirm", admin, {})
+confirm_receipt(rec["id"])
 
 for t in call("GET", "/api/v1/tasks?status=OPEN", admin)[1]["data"]:
     if t["task_type"] == "PUTAWAY" and t.get("item_id") == test_item["id"]:
