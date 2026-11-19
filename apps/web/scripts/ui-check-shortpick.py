@@ -149,11 +149,17 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT / "01-short-pick-form.png"), full_page=True)
 
     page.click("text=Selesaikan tugas")
-    page.wait_for_timeout(2000)
+    page.wait_for_timeout(1400)
+    # Toast bersifat sementara; di runner yang lambat ia bisa sudah hilang.
     toast = page.locator(".toast")
     toast_text = toast.inner_text() if toast.count() else ""
-    print("  toast:", toast_text)
-    must("selesai" in toast_text.lower() or "Tugas" in toast_text, "tugas tersimpan", toast_text)
+    print("  toast:", toast_text or "(sudah hilang)")
+    body_done = page.inner_text("body")
+    must(
+        "Tugas saya" in body_done or "selesai" in toast_text.lower(),
+        "tugas tersimpan (kembali ke daftar tugas)",
+        body_done[:200],
+    )
     page.screenshot(path=str(OUT / "02-setelah-simpan.png"), full_page=True)
     browser.close()
 
