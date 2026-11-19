@@ -103,7 +103,7 @@ jobs:
           done
           echo "API gagal start"; tail -50 "$RUNNER_TEMP/api.log"; exit 1
 
-      - name: Smoke test (11 suite, 200 asersi, database kosong)
+      - name: Smoke test (12 suite, 239 asersi, database kosong)
         run: node scripts/smoke-all.mjs
 
       - name: Diagnosa saat gagal (tanpa mengubah data lagi)
