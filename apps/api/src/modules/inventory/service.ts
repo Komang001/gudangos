@@ -18,11 +18,16 @@ export type MovementInput = {
   deviceId?: string | null;
   clientTxnId?: string | null;
   note?: string | null;
+  /** Harga satuan saat barang MASUK (harga PO). Kosong = moving average / harga standar. */
+  unitCost?: number | null;
 };
 
 export type MovementResult = {
   balanceId: string;
   qtyAfter: number;
+  /** nilai persediaan gudang untuk barang ini setelah movement */
+  valueAfter?: number;
+  avgCost?: number;
 };
 
 /**
@@ -82,20 +87,86 @@ export async function postMovement(
     newQty = input.qtyDelta;
   }
 
+  // ---- Nilai persediaan (moving average per gudang + barang) ----------------
+  // Pindah bin (putaway/isi ulang/picking) bukan transaksi ekonomi: nilainya tetap.
+  const INTERNAL = new Set(['PUTAWAY', 'REPLENISH', 'PICK']);
+  const isInternal = INTERNAL.has(input.movementType);
+  const r4 = (n: number) => Math.round(n * 10000) / 10000;
+  const r6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
+
+  const costRow = await c.query<{ qty_on_hand: string; total_value: string; avg_cost: string }>(
+    `select qty_on_hand, total_value, avg_cost from item_cost
+      where site_id = $1 and item_id = $2 for update`,
+    [input.siteId, input.itemId],
+  );
+
+  let costQty = Number(costRow.rows[0]?.qty_on_hand ?? 0);
+  let costValue = Number(costRow.rows[0]?.total_value ?? 0);
+  let avgCost = Number(costRow.rows[0]?.avg_cost ?? 0);
+  let unitCost = avgCost;
+  let valueDelta = 0;
+
+  if (!isInternal) {
+    if (input.qtyDelta > 0) {
+      let incoming = input.unitCost ?? null;
+      if (incoming === null) {
+        if (avgCost > 0) {
+          incoming = avgCost;
+        } else {
+          const std = await c.query<{ standard_cost: string }>(
+            `select standard_cost from item where id = $1`,
+            [input.itemId],
+          );
+          incoming = Number(std.rows[0]?.standard_cost ?? 0);
+        }
+      }
+      unitCost = incoming;
+      valueDelta = r4(input.qtyDelta * incoming);
+    } else {
+      // Keluar selalu memakai harga rata-rata saat itu; rata-rata tidak berubah.
+      unitCost = avgCost;
+      valueDelta = r4(input.qtyDelta * avgCost);
+    }
+
+    costQty = r4(costQty + input.qtyDelta);
+    costValue = r4(costValue + valueDelta);
+    if (costQty <= 0) {
+      costQty = Math.max(0, costQty);
+      costValue = 0;
+      // avg_cost disimpan sebagai referensi terakhir, bukan direset ke 0.
+    } else {
+      avgCost = r6(costValue / costQty);
+    }
+
+    await c.query(
+      `insert into item_cost (site_id, item_id, qty_on_hand, total_value, avg_cost, updated_at)
+       values ($1,$2,$3,$4,$5, now())
+       on conflict (site_id, item_id) do update
+          set qty_on_hand = excluded.qty_on_hand,
+              total_value = excluded.total_value,
+              avg_cost = excluded.avg_cost,
+              updated_at = now()`,
+      [input.siteId, input.itemId, costQty, costValue, avgCost],
+    );
+  }
+  // --------------------------------------------------------------------------
+
   await c.query(
     `insert into stock_ledger
        (tenant_id, site_id, item_id, location_id, lot_id, serial_id, quality, movement_type,
-        qty_delta, qty_after, uom_code, ref_type, ref_id, user_id, device_id, client_txn_id, note)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+        qty_delta, qty_after, uom_code, ref_type, ref_id, user_id, device_id, client_txn_id, note,
+        unit_cost, value_delta, value_after)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
     [
       input.tenantId, input.siteId, input.itemId, input.locationId, input.lotId ?? null,
       input.serialId ?? null, quality, input.movementType, input.qtyDelta, newQty, input.uomCode,
       input.refType ?? null, input.refId ?? null, input.userId ?? null, input.deviceId ?? null,
       input.clientTxnId ?? null, input.note ?? null,
+      unitCost, valueDelta, costValue,
     ],
   );
 
-  return { balanceId, qtyAfter: newQty };
+  return { balanceId, qtyAfter: newQty, valueAfter: costValue, avgCost };
 }
 
 /**

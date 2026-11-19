@@ -8,8 +8,9 @@ import { MovementPage } from './MovementPage';
 import { QuarantinePage } from './QuarantinePage';
 import { SessionsPage } from './SessionsPage';
 import { ReceivingPage } from './ReceivingPage';
+import { ValuationPage } from './ValuationPage';
 
-type Page = 'ringkasan' | 'terima' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
+type Page = 'ringkasan' | 'terima' | 'nilai' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
 
 const PAGE_TITLE: Record<Page, string> = {
   ringkasan: 'Ringkasan operasi',
@@ -21,6 +22,7 @@ const PAGE_TITLE: Record<Page, string> = {
   kedaluwarsa: 'Kedaluwarsa & FEFO',
   slotting: 'Slotting ABC',
   terima: 'Penerimaan barang',
+  nilai: 'Nilai persediaan',
   pesanan: 'Pesanan keluar',
   movement: 'Transfer antar gudang & retur',
   quarantine: 'Karantina & pelepasan QC',
@@ -156,6 +158,9 @@ export default function App() {
           )}
           {can('item.read') && <NavItem active={page === 'master'} onClick={() => setPage('master')} label="Master data" />}
           <NavItem active={page === 'stok'} onClick={() => setPage('stok')} label="Stok & lokasi" />
+          {can('report.read') && (
+            <NavItem active={page === 'nilai'} onClick={() => setPage('nilai')} label="Nilai persediaan" />
+          )}
           <NavItem active={page === 'tugas'} onClick={() => setPage('tugas')} label="Tugas & wave" />
           <NavItem
             active={page === 'persetujuan'}
@@ -235,6 +240,7 @@ export default function App() {
           {siteId && page === 'terima' && (
             <ReceivingPage siteId={siteId} notify={notify} canConfirm={can('receipt.confirm')} />
           )}
+          {siteId && page === 'nilai' && <ValuationPage siteId={siteId} />}
           {siteId && page === 'pesanan' && <OrdersPage {...ctx} />}
           {siteId && page === 'movement' && (
             <MovementPage siteId={siteId} sites={sites.data?.data ?? []} can={can} notify={notify} />

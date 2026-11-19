@@ -36,7 +36,7 @@ type ReceiptDetail = {
 type ItemOpt = { id: string; sku: string; name: string; tracking_mode: string; base_uom: string };
 type SupplierOpt = { id: string; code: string; name: string };
 
-type DraftLine = { item_id: string; qty: string; serials: string };
+type DraftLine = { item_id: string; qty: string; serials: string; unit_cost: string };
 
 export function ReceivingPage({
   siteId,
@@ -61,7 +61,7 @@ export function ReceivingPage({
   // form penerimaan baru
   const [poNo, setPoNo] = useState('');
   const [supplierId, setSupplierId] = useState('');
-  const [lines, setLines] = useState<DraftLine[]>([{ item_id: '', qty: '', serials: '' }]);
+  const [lines, setLines] = useState<DraftLine[]>([{ item_id: '', qty: '', serials: '', unit_cost: '' }]);
 
   const reload = useCallback(async () => {
     try {
@@ -114,6 +114,7 @@ export function ReceivingPage({
             item_id: l.item_id,
             qty: Number(l.qty),
             uom_code: items.find((i) => i.id === l.item_id)?.base_uom ?? 'PCS',
+            unit_cost: l.unit_cost ? Number(l.unit_cost) : undefined,
             serials: l.serials
               ? l.serials
                   .split(/[,\n]/)
@@ -125,7 +126,7 @@ export function ReceivingPage({
       });
       notify('ok', `Penerimaan ${res.receipt_no} dibuat — lanjut scan fisik`);
       setPoNo('');
-      setLines([{ item_id: '', qty: '', serials: '' }]);
+      setLines([{ item_id: '', qty: '', serials: '', unit_cost: '' }]);
       setVersion((v) => v + 1);
       await buka(res.id);
     } catch (err) {
@@ -224,6 +225,17 @@ export function ReceivingPage({
                 onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))}
               />
             </label>
+            <label className="field field--tight">
+              <span>Harga satuan (Rp)</span>
+              <input
+                data-testid={`unit-cost-${idx}`}
+                type="number"
+                min={0}
+                value={l.unit_cost}
+                onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, unit_cost: e.target.value } : x)))}
+                placeholder="harga PO"
+              />
+            </label>
             <label className="field field--tight" style={{ flex: 2 }}>
               <span>Nomor seri (pisah koma, wajib untuk barang berseri)</span>
               <input
@@ -247,7 +259,7 @@ export function ReceivingPage({
           <button
             className="btn btn--ghost btn--sm"
             type="button"
-            onClick={() => setLines((prev) => [...prev, { item_id: '', qty: '', serials: '' }])}
+            onClick={() => setLines((prev) => [...prev, { item_id: '', qty: '', serials: '', unit_cost: '' }])}
           >
             + Tambah baris
           </button>

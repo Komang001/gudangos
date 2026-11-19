@@ -381,7 +381,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 13 suite berurutan
+node scripts/smoke-all.mjs                               # 14 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -460,6 +460,46 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
 
+## Nilai persediaan (moving average)
+
+Sampai fitur ini, aplikasi tahu berapa PCS tapi tidak berapa RUPIAH — padahal untuk barang bernilai tinggi "nilai stok saya berapa" adalah pertanyaan pertama manajer, dan shrinkage hanya bisa ditagih kalau ada nilainya.
+
+Metode: **moving average per gudang + barang**.
+
+| Kejadian | Perlakuan nilai |
+|---|---|
+| Barang masuk (penerimaan/retur) | `avg_baru = (nilai_lama + qty × harga_masuk) / (qty_lama + qty)` |
+| Barang keluar (kirim, susut, penyesuaian −) | nilai keluar = qty × rata-rata saat itu; **rata-rata tidak berubah** |
+| Pindah bin (putaway, isi ulang, picking) | nilai **tidak berubah** — bukan transaksi ekonomi |
+| Transfer antar gudang | keluar sebesar rata-rata gudang asal, masuk ke gudang tujuan dengan harga yang sama (nilai tidak menguap) |
+
+Harga masuk diambil dari `receipt_line.unit_cost` (harga PO). Kalau tidak diisi, dipakai `item.standard_cost`. Barang tanpa keduanya tercatat bernilai 0 dan **dihitung terpisah** di laporan (`sku_tanpa_harga`) — bukan disembunyikan.
+
+Yang dijaga:
+
+- **`stock_ledger` menyimpan nilai per movement** (`unit_cost`, `value_delta`, `value_after`), jadi laporan historis tidak berubah saat harga hari ini berubah.
+- **Satu pintu hitung**: semua nilai dihitung di `postMovement`, tempat yang sama yang menulis saldo. Tidak ada modul yang menghitung ulang sendiri.
+- **Ledger lama tidak ditulis ulang.** `stock_ledger` append-only menolak UPDATE, dan itu memang benar — sejarah pergerakan tidak boleh diubah hanya karena kita mulai menghitung uang. Nilai berjalan dimulai dari saldo saat migrasi `0013`.
+- **Kerugian disajikan positif** dan hanya dari penyesuaian negatif; penjualan dan transfer bukan kerugian.
+
+### Halaman & endpoint
+
+| Halaman/Endpoint | Isi |
+|---|---|
+| `/desk` → **Nilai persediaan** | total nilai, nilai per SKU (qty, rata-rata, nilai, porsi), kartu stok per barang, kerugian 30 hari |
+| `GET /api/v1/reports/valuation` | `data[]` + `summary { sku, total_qty, total_value, sku_tanpa_harga }` |
+| `GET /api/v1/reports/stock-card` | riwayat movement dengan `unit_cost`, `value_delta`, `value_after` |
+| `GET /api/v1/reports/shrinkage` | kerugian per sumber dalam N hari |
+
+### Verifikasi
+
+```bash
+node apps/api/scripts/smoke-valuation.mjs                    # 31 asersi
+python apps/desk/scripts/ui-check-valuation.py               # halaman + kartu stok
+```
+
+`smoke-valuation.mjs` membuktikan angka, bukan hanya status: 10 @ 25.000 lalu 10 @ 35.000 → **nilai Rp 600.000, rata-rata Rp 30.000** (bukan 700.000); kirim 5 → nilai turun Rp 150.000 tapi rata-rata tetap; penyesuaian −2 → nilai turun Rp 60.000 dan muncul di laporan kerugian; transfer 3 unit → gudang asal −Rp 90.000, gudang tujuan +Rp 90.000 dengan rata-rata sama; serta `value_after` bersambung baris ke baris, `qty item_cost = qty saldo`, dan `nilai item_cost = jumlah value_delta ledger`.
+
 ## Verifikasi scan di penerimaan & putaway (menutup lubang di hulu)
 
 Picking sudah wajib scan sejak awal, tetapi pintu masuk barang masih bisa diketik manual — dan di situlah akar semua kesalahan hilir: barang salah diterima, seri salah ketik, barang masuk bin salah. Sekarang:
@@ -526,8 +566,8 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0012` di database kosong → seed akun demo → API dijalankan → **13 smoke test (265 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **11 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0013` di database kosong → seed akun demo → API dijalankan → **14 smoke test (296 asersi)** |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **12 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 

@@ -190,6 +190,14 @@ export async function transferRoutes(app: FastifyInstance) {
         );
 
         for (const line of lines.rows) {
+          // Nilai ikut berpindah: keluar sebesar rata-rata gudang asal,
+          // masuk ke gudang tujuan dengan harga yang sama (nilai tidak menguap).
+          const srcCost = await c.query<{ avg_cost: string }>(
+            `select avg_cost from item_cost where site_id = $1 and item_id = $2`,
+            [h.from_site_id, line.item_id],
+          );
+          const transferCost = Number(srcCost.rows[0]?.avg_cost ?? 0);
+
           await postMovement(c, {
             tenantId: ctx.tid,
             siteId: h.from_site_id,
@@ -208,6 +216,7 @@ export async function transferRoutes(app: FastifyInstance) {
             tenantId: ctx.tid,
             siteId: h.to_site_id,
             locationId: transit,
+            unitCost: transferCost,
             itemId: line.item_id,
             lotId: line.lot_id,
             qtyDelta: Number(line.qty),

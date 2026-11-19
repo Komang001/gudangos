@@ -20,6 +20,7 @@ const itemUpdateSchema = z.object({
   weight: z.number().nonnegative().nullable().optional(),
   volume: z.number().nonnegative().nullable().optional(),
   serial_prefix: z.string().nullable().optional(),
+  standard_cost: z.number().nonnegative().optional(),
   is_active: z.boolean().optional(),
 });
 
@@ -180,13 +181,14 @@ export async function masterDataRoutes(app: FastifyInstance) {
              volume = coalesce($11, volume),
              serial_prefix = coalesce($12, serial_prefix),
              is_active = coalesce($13, is_active),
+             standard_cost = coalesce($14, standard_cost),
              updated_at = now()
            where id = $1 and tenant_id = $2`,
           [
             id, ctx.tid, body.name ?? null, body.category ?? null, body.tracking_mode ?? null,
             body.base_uom ?? null, body.min_stock ?? null, body.max_stock ?? null,
             body.reorder_point ?? null, body.weight ?? null, body.volume ?? null,
-            body.serial_prefix ?? null, body.is_active ?? null,
+            body.serial_prefix ?? null, body.is_active ?? null, body.standard_cost ?? null,
           ],
         );
 

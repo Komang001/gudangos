@@ -77,6 +77,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const limit = Math.min(Number(query.limit ?? 50), 500);
       const rows = await q(
         `select sl.id::text, sl.movement_type, sl.qty_delta, sl.qty_after, sl.occurred_at,
+                sl.unit_cost::float8, sl.value_delta::float8, sl.value_after::float8,
                 sl.ref_type, sl.ref_id::text, l.code as location_code, i.sku,
                 coalesce(lo.lot_no, s.serial_no) as identity, u.full_name as actor
            from stock_ledger sl

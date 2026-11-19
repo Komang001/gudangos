@@ -1096,6 +1096,41 @@ paths:
                 apply: { type: boolean, default: false }
       responses:
         '200': { description: Hasil analisa ABC }
+  /api/v1/reports/valuation:
+    get:
+      tags: [report]
+      summary: Nilai persediaan per barang (moving average)
+      description: |
+        Angka berasal dari `item_cost` yang dipelihara `postMovement`, sehingga laporan,
+        ledger, dan dashboard tidak bisa saling bertentangan.
+        `summary.sku_tanpa_harga` menunjukkan barang yang punya stok tetapi belum punya harga —
+        nilai 0 karena datanya belum ada, bukan karena aplikasi salah hitung.
+      parameters:
+        - { in: query, name: site_id, schema: { type: string, format: uuid } }
+        - { in: query, name: category, schema: { type: string } }
+        - { in: query, name: only_stock, schema: { type: string, enum: ['true', 'false'] } }
+      responses:
+        '200': { description: 'data[] + summary { sku, total_qty, total_value, sku_tanpa_harga }' }
+  /api/v1/reports/stock-card:
+    get:
+      tags: [report]
+      summary: Kartu stok dengan nilai per movement
+      parameters:
+        - { in: query, name: site_id, schema: { type: string, format: uuid } }
+        - { in: query, name: item_id, schema: { type: string, format: uuid } }
+        - { in: query, name: limit, schema: { type: integer, default: 100 } }
+      responses:
+        '200': { description: 'qty_delta, qty_after, unit_cost, value_delta, value_after per baris' }
+  /api/v1/reports/shrinkage:
+    get:
+      tags: [report]
+      summary: Kerugian persediaan (rupiah) dalam N hari
+      description: Hanya penyesuaian negatif (selisih hitung, rusak, musnah) — transfer dan penjualan tidak dihitung sebagai kerugian.
+      parameters:
+        - { in: query, name: site_id, schema: { type: string, format: uuid } }
+        - { in: query, name: days, schema: { type: integer, default: 30 } }
+      responses:
+        '200': { description: 'data[] per sumber + summary { hari, total_kerugian }' }
   /api/v1/reports/efficiency:
     get:
       tags: [efficiency]

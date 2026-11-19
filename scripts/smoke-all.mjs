@@ -25,6 +25,7 @@ const suites = [
   ['smoke-transfers-returns', 'transfer antar gudang + retur pelanggan'],
   ['smoke-outbound', 'alokasi, wave picking, shipment'],
   ['smoke-partial', 'kirim sebagian, short pick, backorder'],
+  ['smoke-valuation', 'nilai persediaan moving average + shrinkage'],
   ['smoke-sync', 'sinkronisasi offline idempoten'],
   ['smoke-efficiency', 'replenishment, interleaving, expiry, slotting, KPI'],
   ['smoke-rbac', 'izin dari database, batas per gudang'],

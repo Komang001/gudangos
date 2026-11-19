@@ -15,6 +15,7 @@ type ItemRow = {
   base_uom: string;
   min_stock: string;
   reorder_point: string;
+  standard_cost: string;
   is_active: boolean;
 };
 type Partner = { id: string; code: string; name: string; contact: { email?: string; phone?: string } };
@@ -36,6 +37,7 @@ const EMPTY_ITEM = {
   min_stock: '',
   reorder_point: '',
   serial_prefix: '',
+  standard_cost: '',
 };
 
 const SAMPLE_ITEMS = `sku,name,category,base_uom,tracking_mode,min_stock,reorder_point
@@ -129,6 +131,7 @@ export function MasterPage({
         base_uom: itemForm.base_uom,
         min_stock: itemForm.min_stock ? Number(itemForm.min_stock) : undefined,
         reorder_point: itemForm.reorder_point ? Number(itemForm.reorder_point) : undefined,
+        standard_cost: itemForm.standard_cost ? Number(itemForm.standard_cost) : undefined,
         serial_prefix: itemForm.serial_prefix.trim() || undefined,
       };
       if (editingItem) {
@@ -331,6 +334,15 @@ export function MasterPage({
                 <input value={itemForm.reorder_point} onChange={(e) => setItemForm({ ...itemForm, reorder_point: e.target.value })} />
               </label>
               <label className="field field--tight">
+                <span>Harga standar (Rp)</span>
+                <input
+                  data-testid="item-standard-cost"
+                  value={itemForm.standard_cost}
+                  onChange={(e) => setItemForm({ ...itemForm, standard_cost: e.target.value })}
+                  placeholder="mis. 24000"
+                />
+              </label>
+              <label className="field field--tight">
                 <span>Prefiks seri</span>
                 <input value={itemForm.serial_prefix} onChange={(e) => setItemForm({ ...itemForm, serial_prefix: e.target.value })} placeholder="mis. SN-LAP" />
               </label>
@@ -394,6 +406,7 @@ export function MasterPage({
                             base_uom: it.base_uom,
                             min_stock: String(Number(it.min_stock) || ''),
                             reorder_point: String(Number(it.reorder_point) || ''),
+                            standard_cost: String(Number(it.standard_cost) || ''),
                             serial_prefix: '',
                           });
                         }}

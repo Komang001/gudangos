@@ -11,6 +11,8 @@ const lineSchema = z.object({
   lot_no: z.string().optional(),
   expiry_date: z.string().optional(),
   serials: z.array(z.string().min(1)).optional(),
+  /** harga satuan dari PO; kosong = pakai harga standar barang */
+  unit_cost: z.number().nonnegative().optional(),
 });
 
 const normCode = (v: string | null | undefined) => (v ?? '').trim().toUpperCase();
@@ -158,9 +160,11 @@ export async function receiptRoutes(app: FastifyInstance) {
           }
 
           const rl = await c.query<{ id: string }>(
-            `insert into receipt_line (receipt_id, line_no, item_id, qty_received, uom_code, lot_id)
-             values ($1,$2,$3,$4,$5,$6) returning id::text`,
-            [receiptId, lineNo, line.item_id, line.qty, line.uom_code, lotId],
+            `insert into receipt_line (receipt_id, line_no, item_id, qty_received, uom_code, lot_id, unit_cost)
+             values ($1,$2,$3,$4,$5,$6,
+                     coalesce($7::numeric, (select standard_cost from item where id = $3)))
+             returning id::text`,
+            [receiptId, lineNo, line.item_id, line.qty, line.uom_code, lotId, line.unit_cost ?? null],
           );
           for (const sn of serials) {
             const s = await c.query<{ id: string }>(
@@ -238,9 +242,10 @@ export async function receiptRoutes(app: FastifyInstance) {
         const lines = await c.query<{
           id: string; item_id: string; qty_received: string; uom_code: string;
           tracking_mode: string; sku: string; lot_id: string | null; barcodes: string[] | null;
+          unit_cost: string | null;
         }>(
           `select rl.id::text, rl.item_id, rl.qty_received, rl.uom_code, i.tracking_mode, i.sku,
-                  rl.lot_id::text as lot_id,
+                  rl.lot_id::text as lot_id, rl.unit_cost,
                   (select array_agg(b.barcode) from item_barcode b where b.item_id = i.id) as barcodes
              from receipt_line rl join item i on i.id = rl.item_id
             where rl.receipt_id = $1 order by rl.line_no`,
@@ -352,6 +357,7 @@ export async function receiptRoutes(app: FastifyInstance) {
                 tenantId: ctx.tid, siteId: receipt.site_id, itemId: line.item_id, locationId: stagingId,
                 lotId: line.lot_id, serialId: s.id, movementType: 'RECEIPT', qtyDelta: 1,
                 uomCode: line.uom_code, refType: 'RECEIPT', refId: id, userId: ctx.sub,
+                unitCost: line.unit_cost === null ? null : Number(line.unit_cost),
                 note: `Penerimaan ${line.sku} / ${s.serial_no}`,
               });
               await c.query(
@@ -364,6 +370,7 @@ export async function receiptRoutes(app: FastifyInstance) {
               tenantId: ctx.tid, siteId: receipt.site_id, itemId: line.item_id, locationId: stagingId,
               lotId: line.lot_id, movementType: 'RECEIPT', qtyDelta: qty, uomCode: line.uom_code,
               refType: 'RECEIPT', refId: id, userId: ctx.sub, note: `Penerimaan ${line.sku}`,
+              unitCost: line.unit_cost === null ? null : Number(line.unit_cost),
             });
           }
 
