@@ -11,6 +11,9 @@ const completeSchema = z.object({
   scanned_location: z.string().max(64).optional(),
   scanned_item: z.string().max(64).optional(),
   scanned_serial: z.string().max(64).optional(),
+  /** short pick: jumlah yang benar-benar diambil, plus alasannya bila kurang */
+  qty_picked: z.number().min(0).optional(),
+  short_reason: z.string().max(120).optional(),
 });
 
 export async function taskRoutes(app: FastifyInstance) {

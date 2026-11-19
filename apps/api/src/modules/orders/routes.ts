@@ -35,7 +35,9 @@ export async function orderRoutes(app: FastifyInstance) {
                 (select count(*) from order_line ol where ol.order_id = o.id) as line_count,
                 (select coalesce(sum(qty_ordered),0)::float8 from order_line ol where ol.order_id = o.id) as qty_ordered,
                 (select coalesce(sum(qty_allocated),0)::float8 from order_line ol where ol.order_id = o.id) as qty_allocated,
-                (select coalesce(sum(qty_picked),0)::float8 from order_line ol where ol.order_id = o.id) as qty_picked
+                (select coalesce(sum(qty_picked),0)::float8 from order_line ol where ol.order_id = o.id) as qty_picked,
+                (select coalesce(sum(qty_shipped),0)::float8 from order_line ol where ol.order_id = o.id) as qty_shipped,
+                (select coalesce(sum(qty_ordered - qty_shipped),0)::float8 from order_line ol where ol.order_id = o.id) as qty_backorder
            from sales_order o left join customer c on c.id = o.customer_id
           where o.tenant_id = $1 and ($2::text is null or o.status::text = $2)
           order by o.created_at desc limit $3`,
@@ -65,6 +67,7 @@ export async function orderRoutes(app: FastifyInstance) {
       const lines = await q(
         `select ol.id::text, ol.line_no, i.sku, i.name, i.tracking_mode,
                 ol.qty_ordered::float8, ol.qty_allocated::float8, ol.qty_picked::float8, ol.qty_shipped::float8,
+                (ol.qty_ordered - ol.qty_shipped)::float8 as qty_backorder,
                 ol.uom_code
            from order_line ol join item i on i.id = ol.item_id
           where ol.order_id = $1 order by ol.line_no`,

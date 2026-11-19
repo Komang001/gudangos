@@ -63,6 +63,7 @@ export async function syncRoutes(app: FastifyInstance) {
               const payload = op.payload as {
                 task_id?: string; to_location_id?: string; note?: string;
                 scanned_location?: string; scanned_item?: string; scanned_serial?: string;
+                qty_picked?: number; short_reason?: string;
               };
               if (!payload.task_id) throw new Error('task_id wajib untuk TASK_COMPLETE');
               const out = await completeTaskInTx(c, actor, payload.task_id, {
@@ -72,6 +73,8 @@ export async function syncRoutes(app: FastifyInstance) {
                 scanned_location: payload.scanned_location,
                 scanned_item: payload.scanned_item,
                 scanned_serial: payload.scanned_serial,
+                qty_picked: payload.qty_picked,
+                short_reason: payload.short_reason,
               });
               applied.push({ client_txn_id: op.client_txn_id, type: op.type, result: out });
             } else {

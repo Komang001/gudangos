@@ -420,6 +420,14 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
   // Hasil scan fisik per langkah, dikirim ke server untuk diverifikasi ulang.
   const [scans, setScans] = useState<Record<string, string>>({});
 
+  // Short pick: operator melaporkan jumlah yang benar-benar ada di bin.
+  // Kosong berarti sesuai tugas; server tetap memvalidasi batasnya.
+  const [qtyPicked, setQtyPicked] = useState('');
+  const [shortReason, setShortReason] = useState('');
+  const plannedQty = Number(task?.qty ?? 0);
+  const pickedQty = qtyPicked === '' ? plannedQty : Number(qtyPicked);
+  const shortfall = plannedQty - pickedQty;
+
   async function claim() {
     setBusy(true);
     setError(null);
@@ -436,9 +444,24 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
 
   async function complete() {
     if (!task) return;
+    if (task.task_type === 'PICK') {
+      if (!Number.isFinite(pickedQty) || pickedQty < 0 || pickedQty > plannedQty) {
+        setError(`Jumlah diambil harus antara 0 dan ${plannedQty}`);
+        return;
+      }
+      if (shortfall > 0 && !shortReason) {
+        setError('Isi alasan kenapa barang kurang');
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     const txn = newTxnId();
+    // Hanya kirim bila memang menyimpang dari tugas, supaya jejak audit bersih.
+    const pickedPayload =
+      task.task_type === 'PICK' && qtyPicked !== '' && pickedQty !== plannedQty
+        ? { qty_picked: pickedQty, short_reason: shortReason }
+        : {};
     try {
       if (!online) throw new TypeError('offline');
       await api(`/api/v1/tasks/${id}/complete`, {
@@ -449,6 +472,7 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
           scanned_location: scans.src,
           scanned_item: scans.item,
           scanned_serial: scans.serial,
+          ...pickedPayload,
         }),
       });
       notify('ok', 'Tugas selesai');
@@ -465,6 +489,7 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
             scanned_location: scans.src,
             scanned_item: scans.item,
             scanned_serial: scans.serial,
+            ...pickedPayload,
           },
           label: `${TYPE_LABEL[task.task_type] ?? task.task_type} ${task.sku ?? ''}`,
         });
@@ -559,6 +584,56 @@ function TaskScreen({ id, onBack, notify, online, refreshQueue }: Common & { id:
 
           {!active && (
             <>
+              {task.task_type === 'PICK' && (
+                <div className="card">
+                  <div className="card__head">
+                    <strong>Jumlah yang diambil</strong>
+                  </div>
+                  <p className="muted small">
+                    Tugas meminta {plannedQty} {task.uom_code ?? ''}. Kalau di bin kurang, isi jumlah sebenarnya —
+                    sisanya tetap dialokasikan untuk order ini dan dikirim menyusul.
+                  </p>
+                  <div className="row">
+                    <input
+                      className="input input--qty"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={plannedQty}
+                      value={qtyPicked === '' ? String(plannedQty) : qtyPicked}
+                      onChange={(e) => setQtyPicked(e.target.value)}
+                    />
+                    <button
+                      className="btn btn--ghost btn--sm"
+                      type="button"
+                      onClick={() => {
+                        setQtyPicked('');
+                        setShortReason('');
+                      }}
+                    >
+                      Sesuai tugas
+                    </button>
+                  </div>
+                  {shortfall > 0 && (
+                    <label className="field">
+                      <span>Alasan kurang (wajib)</span>
+                      <select value={shortReason} onChange={(e) => setShortReason(e.target.value)}>
+                        <option value="">pilih alasan…</option>
+                        <option value="BIN_KOSONG">Bin kosong</option>
+                        <option value="RUSAK">Barang rusak</option>
+                        <option value="TIDAK_DITEMUKAN">Tidak ditemukan</option>
+                        <option value="LAIN">Lain-lain</option>
+                      </select>
+                    </label>
+                  )}
+                  {shortfall > 0 && (
+                    <p className="small" style={{ color: 'var(--warn, #b45309)' }}>
+                      Kurang {shortfall} {task.uom_code ?? ''} — akan menjadi backorder.
+                    </p>
+                  )}
+                </div>
+              )}
+
               <label className="field">
                 <span>Catatan (opsional)</span>
                 <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="mis. kemasan penyok" />

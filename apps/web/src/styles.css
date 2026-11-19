@@ -329,3 +329,16 @@ body {
 .login__form { display: flex; flex-direction: column; gap: 12px; }
 .login__hint { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.6; }
 .login__hint code { background: #e2e8f0; padding: 2px 6px; border-radius: 6px; }
+
+/* Short pick: jumlah aktual yang diambil operator */
+.input--qty {
+  width: 110px;
+  padding: 10px 12px;
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}

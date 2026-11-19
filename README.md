@@ -381,7 +381,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 11 suite berurutan
+node scripts/smoke-all.mjs                               # 12 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -460,6 +460,37 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
 
+## Kirim sebagian & backorder (stok jarang lengkap)
+
+Dulu satu baris kurang membuat seluruh pengiriman ditolak — orang lalu "memaksa" stok lewat penyesuaian manual, dan akurasi rusak dari situ. Sekarang:
+
+| Situasi | Perilaku |
+|---|---|
+| Stok cukup | `POST /shipments` biasa → `kind: FULL`, order `CLOSED` |
+| Stok kurang, kirim sekarang | `POST /shipments` dengan `partial: true` → `kind: PARTIAL`, sisa jadi backorder |
+| Barang tidak ada di bin | Operator isi **jumlah aktual** + alasan saat picking (short pick) |
+| Sisa ingin dikirim nanti | `allocate` lagi → wave → picking → shipment; kiriman yang melunasi mengubah order jadi `CLOSED` |
+
+Aturan yang dijaga:
+
+- **Status order dihitung dari angka, bukan dari niat pemanggil.** `CLOSED` hanya bila `sum(qty_shipped) = sum(qty_ordered)`.
+- **Sisa tetap menahan stok.** Alokasi yang belum dipicking tetap `ALLOCATED`, jadi stoknya tidak bisa direbut order lain — backorder bukan janji kosong.
+- **Short pick memecah alokasi**: bagian yang diambil menjadi `PICKED`, sisanya menjadi baris `ALLOCATED` baru di bin yang sama. `qty_allocated` tidak turun, `qty_picked` naik sebesar yang benar-benar diambil.
+- **Alasan wajib** saat short pick (`BIN_KOSONG`, `RUSAK`, `TIDAK_DITEMUKAN`, `LAIN`) dan masuk `audit_log` sebagai `task.short_pick` — supaya bisa dijawab "kenapa pesanan ini tidak lengkap?".
+- **Unit serial tidak boleh sebagian** (`409 serial_partial`): satu nomor seri adalah satu unit fisik.
+- Setiap pengiriman sebagian mencatat `shipment.kind`, `shipment.backorder`, baris `shipment_order`, dan audit `shipment.partial`.
+- View `v_order_fulfillment` menyediakan `qty_ordered/allocated/picked/shipped/backorder` per order untuk laporan.
+
+### Verifikasi
+
+```bash
+node apps/api/scripts/smoke-partial.mjs                    # 39 asersi
+python apps/desk/scripts/ui-check-partial.py               # tombol "Kirim sebagian" di dashboard
+python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual di PWA operator
+```
+
+`smoke-partial.mjs` membuktikan: tanpa `partial` tetap ditolak `409 incomplete_pick`, kirim sebagian menghasilkan `kind: PARTIAL` + backorder 4, sisa bisa dialokasikan lagi dan dilunasi sampai `CLOSED`, short pick 2 dari 5 menyisakan reservasi 3, jumlah tidak wajar ditolak, alasan kosong ditolak, serial sebagian ditolak, serta di akhir **saldo stok = jumlah ledger** dan **tidak ada reservasi menggantung**.
+
 ## CI (GitHub Actions)
 
 ![CI](https://github.com/Komang001/gudangos/actions/workflows/ci.yml/badge.svg)
@@ -469,7 +500,7 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0010` di database kosong → seed akun demo → API dijalankan → **11 smoke test (200 asersi)** |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0011` di database kosong → seed akun demo → API dijalankan → **12 smoke test (239 asersi)** |
 | **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **8 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:

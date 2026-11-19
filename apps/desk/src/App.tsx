@@ -1129,6 +1129,8 @@ type OrderRow = {
   qty_ordered: string;
   qty_allocated: string;
   qty_picked: string;
+  qty_shipped: string;
+  qty_backorder: string;
   created_at: string;
 };
 
@@ -1179,11 +1181,57 @@ function AccessSection({ notify, canManage }: { notify: (kind: 'ok' | 'err', tex
   );
 }
 
-function OrdersPage({ siteId }: Ctx) {
-  const orders = useLoad<{ data: OrderRow[] }>(() => api('/api/v1/orders?limit=100'), [siteId]);
+function OrdersPage({ siteId, notify, can }: Ctx) {
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState<string | null>(null);
+  const orders = useLoad<{ data: OrderRow[] }>(() => api('/api/v1/orders?limit=100'), [siteId, version]);
+
+  async function ship(o: OrderRow) {
+    const siapKirim = Number(o.qty_picked) - Number(o.qty_shipped);
+    const sisa = Number(o.qty_backorder);
+    if (siapKirim <= 0) {
+      notify('err', 'Belum ada barang yang dipicking untuk pesanan ini');
+      return;
+    }
+    const partial = siapKirim < sisa;
+    setBusy(o.id);
+    try {
+      const res = await api<{
+        shipment_no: string;
+        kind: 'FULL' | 'PARTIAL';
+        orders_closed: string[];
+        backorder: { order_no: string; sku: string; qty_backorder: number }[];
+      }>('/api/v1/shipments', {
+        method: 'POST',
+        body: JSON.stringify({ site_id: siteId, order_ids: [o.id], partial }),
+      });
+      if (res.kind === 'PARTIAL') {
+        const sisaQty = res.backorder.reduce((s, b) => s + Number(b.qty_backorder), 0);
+        notify('ok', `${res.shipment_no}: dikirim sebagian, sisa ${fmtNum(sisaQty, 2)} menjadi backorder`);
+      } else {
+        notify('ok', `${res.shipment_no}: pesanan selesai`);
+      }
+      setVersion((v) => v + 1);
+    } catch (err) {
+      notify('err', err instanceof ApiError ? err.message : 'Gagal membuat pengiriman');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const rows = orders.data?.data ?? [];
+  const adaBackorder = rows.filter((o) => Number(o.qty_backorder) > 0).length;
 
   return (
-    <Panel title="Pesanan keluar" actions={<span className="muted small">{orders.data?.data.length ?? 0} pesanan</span>}>
+    <Panel
+      title="Pesanan keluar"
+      actions={
+        <span className="muted small">
+          {rows.length} pesanan
+          {adaBackorder > 0 ? ` · ${adaBackorder} punya sisa` : ''}
+        </span>
+      }
+    >
       {orders.error && <div className="error">{orders.error}</div>}
       <table className="table table--compact">
         <thead>
@@ -1194,32 +1242,66 @@ function OrdersPage({ siteId }: Ctx) {
             <th className="num">Order</th>
             <th className="num">Alokasi</th>
             <th className="num">Picking</th>
-            <th>Dibuat</th>
+            <th className="num">Dikirim</th>
+            <th className="num">Sisa</th>
+            <th className="num">Aksi</th>
           </tr>
         </thead>
         <tbody>
-          {(orders.data?.data ?? []).map((o) => (
-            <tr key={o.id}>
-              <td className="mono">{o.order_no}</td>
-              <td>
-                <span className={`status status--${o.status.toLowerCase()}`}>{o.status}</span>
-              </td>
-              <td>{o.channel ?? '—'}</td>
-              <td className="num">{fmtNum(o.qty_ordered, 2)}</td>
-              <td className="num">{fmtNum(o.qty_allocated, 2)}</td>
-              <td className="num">{fmtNum(o.qty_picked, 2)}</td>
-              <td className="nowrap muted">{fmtDate(o.created_at)}</td>
-            </tr>
-          ))}
-          {(orders.data?.data ?? []).length === 0 && (
+          {rows.map((o) => {
+            const siapKirim = Number(o.qty_picked) - Number(o.qty_shipped);
+            const sisa = Number(o.qty_backorder);
+            const bisaKirim = ['IN_PROGRESS', 'PARTIAL'].includes(o.status) && siapKirim > 0;
+            const partial = siapKirim < sisa;
+            return (
+              <tr key={o.id}>
+                <td className="mono">{o.order_no}</td>
+                <td>
+                  <span className={`status status--${o.status.toLowerCase()}`}>{o.status}</span>
+                </td>
+                <td>{o.channel ?? '—'}</td>
+                <td className="num">{fmtNum(o.qty_ordered, 2)}</td>
+                <td className="num">{fmtNum(o.qty_allocated, 2)}</td>
+                <td className="num">{fmtNum(o.qty_picked, 2)}</td>
+                <td className="num">{fmtNum(o.qty_shipped, 2)}</td>
+                <td className="num">
+                  {sisa > 0 ? <strong>{fmtNum(sisa, 2)}</strong> : <span className="muted">0</span>}
+                </td>
+                <td className="num">
+                  {bisaKirim && can('order.write') ? (
+                    <button
+                      className={`btn ${partial ? 'btn--ghost' : 'btn--primary'} btn--sm`}
+                      type="button"
+                      disabled={busy === o.id}
+                      title={
+                        partial
+                          ? `Kirim ${siapKirim} sekarang, sisa ${sisa - siapKirim} jadi backorder`
+                          : 'Kirim seluruh pesanan'
+                      }
+                      onClick={() => void ship(o)}
+                    >
+                      {busy === o.id ? 'Mengirim…' : partial ? `Kirim sebagian (${siapKirim})` : 'Kirim'}
+                    </button>
+                  ) : (
+                    <span className="muted">—</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+          {rows.length === 0 && (
             <tr>
-              <td colSpan={7} className="muted">
+              <td colSpan={9} className="muted">
                 Belum ada pesanan.
               </td>
             </tr>
           )}
         </tbody>
       </table>
+      <p className="muted small">
+        Kolom <strong>Sisa</strong> adalah backorder: barang yang belum dikirim dari pesanan ini. Barang yang sudah
+        dipicking tapi belum dikirim tetap ditahan untuk pesanan yang sama — tidak bisa direbut pesanan lain.
+      </p>
     </Panel>
   );
 }

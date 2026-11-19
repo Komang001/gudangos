@@ -243,43 +243,71 @@ export async function createWave(
 }
 
 /**
- * Pengiriman: semua barang yang sudah dipicking keluar dari gudang.
- * Menulis ledger SHIP, menutup order, dan menandai unit serial sebagai SHIPPED.
+ * Pengiriman barang yang sudah dipicking.
+ *
+ * Dua mode:
+ *   - lengkap  (partial tidak diisi): semua baris wajib terpenuhi, kalau kurang -> 409
+ *   - sebagian (partial: true)      : yang sudah dipicking dikirim, sisanya menjadi
+ *                                     backorder pada order yang sama (status PARTIAL)
+ *
+ * Alokasi yang belum dipicking tetap berstatus ALLOCATED dan tetap menahan stok,
+ * sehingga sisa order tidak direbut order lain dan bisa dipicking pada wave berikutnya.
  */
+export type ShipmentResult = {
+  shipment_id: string;
+  shipment_no: string;
+  kind: 'FULL' | 'PARTIAL';
+  lines: number;
+  orders_closed: string[];
+  orders_partial: string[];
+  backorder: { order_no: string; sku: string; qty_backorder: number }[];
+};
+
 export async function createShipment(
   c: pg.PoolClient,
   tenantId: string,
   siteId: string,
   userId: string,
-  opts: { order_ids: string[]; carrier_id?: string | null; tracking_no?: string | null },
-): Promise<{ shipment_id: string; shipment_no: string; lines: number; orders_closed: string[] }> {
+  opts: { order_ids: string[]; carrier_id?: string | null; tracking_no?: string | null; partial?: boolean },
+): Promise<ShipmentResult> {
   if (!opts.order_ids?.length) throw new HttpError(400, 'order_ids wajib diisi', 'validation');
 
   const orders = await c.query<{ id: string; status: string; order_no: string }>(
     `select id::text, status::text, order_no from sales_order
-      where tenant_id = $1 and site_id = $2 and id = any($3::uuid[]) for update`,
+      where tenant_id = $1 and site_id = $2 and id = any($3::uuid[])
+      order by order_no
+      for update`,
     [tenantId, siteId, opts.order_ids],
   );
   if (orders.rows.length !== opts.order_ids.length) {
     throw new HttpError(404, 'Ada order yang tidak ditemukan pada site ini', 'not_found');
   }
 
+  // --- Periksa kelayakan setiap order sebelum satu baris pun bergerak ---------
   for (const o of orders.rows) {
     if (!['IN_PROGRESS', 'PARTIAL'].includes(o.status)) {
-      throw new HttpError(409, `Order ${o.order_no} berstatus ${o.status}, tidak bisa dikirim ulang`, 'invalid_state');
+      throw new HttpError(409, `Order ${o.order_no} berstatus ${o.status}, tidak bisa dikirim`, 'invalid_state');
     }
-    const check = await c.query<{ ordered: number; picked: number }>(
-      `select coalesce(sum(qty_ordered),0)::float8 as ordered, coalesce(sum(qty_picked),0)::float8 as picked
+    const sums = await c.query<{ ordered: number; picked: number; shipped: number }>(
+      `select coalesce(sum(qty_ordered),0)::float8 as ordered,
+              coalesce(sum(qty_picked),0)::float8  as picked,
+              coalesce(sum(qty_shipped),0)::float8 as shipped
          from order_line where order_id = $1`,
       [o.id],
     );
-    const { ordered, picked } = check.rows[0]!;
-    if (picked <= 0) throw new HttpError(409, `Order ${o.order_no} belum ada barang yang dipicking`, 'not_picked');
-    if (picked < ordered) {
+    const { ordered, picked, shipped } = sums.rows[0]!;
+    const siapKirim = picked - shipped;
+    const sisa = ordered - shipped;
+    if (siapKirim <= 0) {
+      throw new HttpError(409, `Order ${o.order_no} belum ada barang yang dipicking`, 'not_picked');
+    }
+    if (siapKirim < sisa && !opts.partial) {
       throw new HttpError(
         409,
-        `Order ${o.order_no} belum lengkap (picked ${picked}/${ordered}). Kirim partial memakai endpoint terpisah.`,
+        `Order ${o.order_no} belum lengkap: siap kirim ${siapKirim}, sisa ${sisa}. ` +
+          'Kirim sebagian dengan partial=true, atau lengkapi picking lebih dulu.',
         'incomplete_pick',
+        { siap_kirim: siapKirim, sisa, partial_diizinkan: false },
       );
     }
   }
@@ -295,22 +323,27 @@ export async function createShipment(
 
   let lineCount = 0;
   const closed: string[] = [];
+  const partialOrders: string[] = [];
+  const backorder: ShipmentResult['backorder'] = [];
+
   for (const orderId of opts.order_ids) {
+    const orderNo = orders.rows.find((o) => o.id === orderId)?.order_no ?? orderId;
     const pickedAllocs = await c.query<{
       id: string; order_line_id: string; item_id: string; lot_id: string | null; serial_id: string | null;
-      location_id: string; qty: number; uom_code: string; break_bulk: boolean;
+      location_id: string; qty: number; uom_code: string;
     }>(
       `select a.id::text, a.order_line_id::text, a.item_id::text, a.lot_id::text, a.serial_id::text,
-              a.location_id::text, a.qty::float8, ol.uom_code, (a.serial_id is not null) as break_bulk
+              a.location_id::text, a.qty::float8, ol.uom_code
          from allocation a
          join order_line ol on ol.id = a.order_line_id
         where ol.order_id = $1 and a.status = 'PICKED'
+        order by ol.line_no
         for update of a`,
       [orderId],
     );
 
     for (const a of pickedAllocs.rows) {
-      // Barang keluar dari lokasi staging menuju pelanggan.
+      // Barang keluar dari staging menuju pelanggan.
       await c.query(
         `update inventory_balance set qty_reserved = greatest(0, qty_reserved - $1)
           where site_id = $2 and location_id = $3 and item_id = $4
@@ -321,7 +354,8 @@ export async function createShipment(
       await postMovement(c, {
         tenantId, siteId, itemId: a.item_id, locationId: stagingId, lotId: a.lot_id,
         serialId: a.serial_id, movementType: 'SHIP', qtyDelta: -a.qty, uomCode: a.uom_code,
-        refType: 'SHIPMENT', refId: shipmentId, userId, note: 'Barang keluar gudang',
+        refType: 'SHIPMENT', refId: shipmentId, userId,
+        note: opts.partial ? 'Barang keluar gudang (sebagian)' : 'Barang keluar gudang',
       });
       await c.query(
         `insert into shipment_line (shipment_id, order_line_id, item_id, lot_id, serial_id, qty, uom_code)
@@ -332,29 +366,89 @@ export async function createShipment(
       if (a.serial_id) {
         await c.query(`update serial set status = 'SHIPPED', current_location_id = null where id = $1`, [a.serial_id]);
       }
-      await c.query(
-        `update order_line set qty_shipped = qty_shipped + $1 where id = $2`,
-        [a.qty, a.order_line_id],
-      );
+      await c.query(`update order_line set qty_shipped = qty_shipped + $1 where id = $2`, [a.qty, a.order_line_id]);
       lineCount += 1;
     }
 
-    await c.query(`update sales_order set status = 'CLOSED' where id = $1`, [orderId]);
-    closed.push(orderId);
+    // Status order ditentukan dari angka, bukan dari niat pemanggil.
+    const after = await c.query<{ ordered: number; shipped: number }>(
+      `select coalesce(sum(qty_ordered),0)::float8 as ordered,
+              coalesce(sum(qty_shipped),0)::float8 as shipped
+         from order_line where order_id = $1`,
+      [orderId],
+    );
+    const sisa = after.rows[0]!.ordered - after.rows[0]!.shipped;
+    const orderKind: 'FULL' | 'PARTIAL' = sisa > 0 ? 'PARTIAL' : 'FULL';
+    await c.query(`update sales_order set status = $1 where id = $2`, [
+      orderKind === 'FULL' ? 'CLOSED' : 'PARTIAL',
+      orderId,
+    ]);
+    await c.query(`insert into shipment_order (shipment_id, order_id, kind) values ($1,$2,$3)`, [
+      shipmentId, orderId, orderKind,
+    ]);
+
+    if (orderKind === 'FULL') {
+      closed.push(orderId);
+    } else {
+      partialOrders.push(orderId);
+      const rest = await c.query<{ sku: string; qty_backorder: number }>(
+        `select i.sku, (ol.qty_ordered - ol.qty_shipped)::float8 as qty_backorder
+           from order_line ol join item i on i.id = ol.item_id
+          where ol.order_id = $1 and ol.qty_ordered > ol.qty_shipped
+          order by ol.line_no`,
+        [orderId],
+      );
+      for (const r of rest.rows) {
+        backorder.push({ order_no: orderNo, sku: r.sku, qty_backorder: r.qty_backorder });
+      }
+    }
   }
 
-  await c.query(
-    `update shipment set status = 'CLOSED', shipped_at = now(), manifest = $2::jsonb where id = $1`,
-    [shipmentId, JSON.stringify({ orders: closed, lines: lineCount })],
-  );
   if (lineCount === 0) {
     throw new HttpError(409, 'Tidak ada barang siap kirim pada order tersebut', 'nothing_to_ship');
   }
+
+  const kind: 'FULL' | 'PARTIAL' = partialOrders.length > 0 ? 'PARTIAL' : 'FULL';
+  await c.query(
+    `update shipment set status = 'CLOSED', shipped_at = now(), kind = $2,
+            backorder = $3::jsonb, manifest = $4::jsonb where id = $1`,
+    [
+      shipmentId,
+      kind,
+      JSON.stringify(backorder),
+      JSON.stringify({
+        kind,
+        orders: [...closed, ...partialOrders],
+        orders_closed: closed,
+        orders_partial: partialOrders,
+        lines: lineCount,
+      }),
+    ],
+  );
   await c.query(
     `insert into outbox_event (tenant_id, event_type, aggregate_type, aggregate_id, payload)
      values ($1,'shipment.confirmed','shipment',$2,$3::jsonb)`,
-    [tenantId, shipmentId, JSON.stringify({ shipment_id: shipmentId, orders: closed })],
+    [
+      tenantId,
+      shipmentId,
+      JSON.stringify({ shipment_id: shipmentId, kind, orders: [...closed, ...partialOrders], backorder }),
+    ],
   );
+  if (kind === 'PARTIAL') {
+    await c.query(
+      `insert into audit_log (tenant_id, actor_user_id, action, entity_type, entity_id, after_data)
+       values ($1,$2,'shipment.partial','shipment',$3,$4::jsonb)`,
+      [tenantId, userId, shipmentId, JSON.stringify({ orders_partial: partialOrders, backorder })],
+    );
+  }
 
-  return { shipment_id: shipmentId, shipment_no: shipmentNo, lines: lineCount, orders_closed: closed };
+  return {
+    shipment_id: shipmentId,
+    shipment_no: shipmentNo,
+    kind,
+    lines: lineCount,
+    orders_closed: closed,
+    orders_partial: partialOrders,
+    backorder,
+  };
 }

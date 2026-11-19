@@ -16,6 +16,8 @@ const shipmentSchema = z.object({
   order_ids: z.array(z.string().uuid()).min(1),
   carrier_id: z.string().uuid().optional(),
   tracking_no: z.string().optional(),
+  /** true = kirim yang sudah dipicking, sisanya jadi backorder (status PARTIAL). */
+  partial: z.boolean().optional(),
 });
 
 export async function waveRoutes(app: FastifyInstance) {
@@ -151,6 +153,7 @@ export async function shipmentRoutes(app: FastifyInstance) {
           order_ids: body.order_ids,
           carrier_id: body.carrier_id ?? null,
           tracking_no: body.tracking_no ?? null,
+          partial: body.partial ?? false,
         }),
       );
       return reply.status(201).send(result);

@@ -474,6 +474,13 @@ paths:
         `scanned_item` bukan SKU/barcode barang tugas (`wrong_item`), atau
         `scanned_serial` berbeda dari nomor seri yang dialokasikan (`wrong_serial`).
         Scan yang tidak dikirim dijawab 400 `scan_required`.
+
+        Untuk PICK juga bisa dikirim `qty_picked` (short pick): jumlah yang benar-benar
+        ada di bin. Bila lebih kecil dari qty tugas, `short_reason` wajib diisi; server
+        memecah alokasi — bagian yang diambil menjadi PICKED, sisanya tetap ALLOCATED
+        dan tetap menahan stok supaya order bisa dikirim sebagian lalu dilunasi.
+        Jumlah melebihi tugas dijawab 400 `invalid_qty`, tanpa alasan 400
+        `short_reason_required`, dan unit serial tidak boleh sebagian (409 `serial_partial`).
       parameters:
         - $ref: '#/components/parameters/IdPath'
       requestBody:
@@ -488,6 +495,14 @@ paths:
                 scanned_location: { type: string, description: 'hasil scan kode bin asal (wajib untuk PICK)' }
                 scanned_item: { type: string, description: 'hasil scan barcode/SKU (wajib untuk PICK)' }
                 scanned_serial: { type: string, description: 'hasil scan nomor seri (wajib bila unit berseri)' }
+                qty_picked:
+                  type: number
+                  minimum: 0
+                  description: 'short pick — jumlah yang benar-benar diambil (PICK)'
+                short_reason:
+                  type: string
+                  enum: [BIN_KOSONG, RUSAK, TIDAK_DITEMUKAN, LAIN]
+                  description: 'wajib bila qty_picked kurang dari qty tugas'
       responses:
         '200':
           description: Selesai
@@ -649,10 +664,21 @@ paths:
           description: OK
     post:
       tags: [outbound]
-      summary: Buat pengiriman (barang keluar gudang)
+      summary: Buat pengiriman (barang keluar gudang), lengkap atau sebagian
       description: |
-        Memvalidasi bahwa seluruh qty order sudah dipicking, lalu menulis ledger SHIP
-        dari lokasi staging, menutup order, dan menandai unit serial sebagai SHIPPED.
+        Menulis ledger SHIP dari lokasi staging, menandai unit serial SHIPPED, dan
+        menutup order **hanya bila seluruh qty sudah terkirim**.
+
+        - `partial` tidak diisi / false: seluruh baris wajib terpenuhi. Bila kurang,
+          dijawab 409 `incomplete_pick` beserta angka siap kirim dan sisa.
+        - `partial: true`: yang sudah dipicking dikirim sekarang, sisanya menjadi
+          backorder pada order yang sama (status `PARTIAL`, `qty_backorder` > 0).
+          Alokasi yang belum dipicking tetap `ALLOCATED` dan tetap menahan stok,
+          sehingga sisa tidak direbut order lain dan bisa dipicking pada wave berikutnya.
+
+        Pengiriman sisa cukup: alokasikan lagi (`POST /orders/{id}/allocate`) → wave →
+        picking → shipment. Kiriman berikutnya yang melunasi order mengubah status
+        menjadi `CLOSED`.
       requestBody:
         required: true
         content:
@@ -668,11 +694,33 @@ paths:
                   items: { type: string, format: uuid }
                 carrier_id: { type: string, format: uuid }
                 tracking_no: { type: string }
+                partial:
+                  type: boolean
+                  description: izinkan kirim sebagian; sisa menjadi backorder
       responses:
         '201':
           description: Pengiriman dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shipment_id: { type: string, format: uuid }
+                  shipment_no: { type: string, example: SHP-2026-000001 }
+                  kind: { type: string, enum: [FULL, PARTIAL] }
+                  lines: { type: integer }
+                  orders_closed: { type: array, items: { type: string, format: uuid } }
+                  orders_partial: { type: array, items: { type: string, format: uuid } }
+                  backorder:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        order_no: { type: string }
+                        sku: { type: string }
+                        qty_backorder: { type: number }
         '409':
-          description: Belum dipicking, sudah dikirim, atau tidak ada barang siap kirim
+          description: Belum dipicking (`not_picked`), kurang lengkap (`incomplete_pick`), atau sudah dikirim (`invalid_state`)
   /api/v1/shipments/{id}:
     get:
       tags: [outbound]
