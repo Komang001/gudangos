@@ -136,3 +136,17 @@ export const fmtNum = (v: number | string | null | undefined, digits = 0): strin
 
 export const fmtDate = (v: string | null | undefined): string =>
   v ? new Date(v).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+
+/** Unduh CSV dengan token (file tidak bisa dibuka lewat <a href> biasa karena butuh header). */
+export async function downloadCsv(path: string, filename: string): Promise<void> {
+  const token = getToken();
+  const res = await fetch(path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new ApiError(res.status, 'export_failed', `Gagal mengunduh (HTTP ${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

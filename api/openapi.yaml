@@ -1096,6 +1096,67 @@ paths:
                 apply: { type: boolean, default: false }
       responses:
         '200': { description: Hasil analisa ABC }
+  /api/v1/audit:
+    get:
+      tags: [audit]
+      summary: Jejak audit (siapa mengubah apa, kapan)
+      description: |
+        Membaca `audit_log` milik tenant. Butuh izin `audit.read` (ADMIN/AUDITOR saja) —
+        operator tidak boleh melihat riwayat perubahan.
+      parameters:
+        - { in: query, name: q, schema: { type: string }, description: 'cari di aksi/entitas/nama/id' }
+        - { in: query, name: action, schema: { type: string } }
+        - { in: query, name: entity_type, schema: { type: string } }
+        - { in: query, name: days, schema: { type: integer, default: 7 } }
+        - { in: query, name: limit, schema: { type: integer, default: 100 } }
+        - { in: query, name: offset, schema: { type: integer, default: 0 } }
+      responses:
+        '200': { description: 'data[] + total' }
+        '403': { description: Tanpa izin audit.read }
+  /api/v1/audit/facets:
+    get:
+      tags: [audit]
+      summary: Daftar aksi & entitas yang tersedia untuk filter
+      parameters:
+        - { in: query, name: days, schema: { type: integer, default: 30 } }
+      responses:
+        '200': { description: '{ actions[], entities[] } beserta jumlahnya' }
+  /api/v1/reports/export:
+    get:
+      tags: [report]
+      summary: Ekspor CSV (stok / valuasi / jejak audit)
+      description: |
+        `type=stock` (default) dan `type=valuation` butuh `report.read`;
+        `type=audit` butuh `audit.read`. Pemakaian titik koma sebagai pemisah
+        agar Excel berlokal Indonesia membukanya langsung.
+      parameters:
+        - { in: query, name: type, schema: { type: string, enum: [stock, valuation, audit], default: stock } }
+        - { in: query, name: site_id, schema: { type: string, format: uuid } }
+        - { in: query, name: days, schema: { type: integer, default: 30 } }
+      responses:
+        '200': { description: 'text/csv' }
+  /api/v1/admin/status:
+    get:
+      tags: [admin]
+      summary: Status operasional — menjawab "kapan terakhir aman?"
+      description: Uptime API, ukuran database, status backup terakhir (AMAN/TERLAMBAT/BELUM_PERNAH), dan angka kunci (ledger, audit, pesanan/tugas terbuka).
+      responses:
+        '200': { description: Status operasional }
+  /api/v1/admin/backups:
+    get:
+      tags: [admin]
+      summary: Riwayat backup
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, default: 30 } }
+      responses:
+        '200': { description: data[] berisi waktu, ukuran, ok/gagal, pemicu, pelaku }
+    post:
+      tags: [admin]
+      summary: Jalankan backup sekarang (manual)
+      description: Butuh izin `settings.policy`. Hasilnya diverifikasi dengan membaca ulang isi dump dan dicatat di `backup_run`.
+      responses:
+        '201': { description: '{ ok, file, size_bytes, tables, ms, removed[] }' }
+        '409': { description: Backup lain sedang berjalan }
   /api/v1/reports/valuation:
     get:
       tags: [report]

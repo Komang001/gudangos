@@ -33,6 +33,9 @@ const suites = [
   ['smoke-masterdata', 'barang, zona, bin, import CSV, label barcode'],
   ['smoke-quarantine', 'karantina & pelepasan QC'],
   ['smoke-sessions', 'sesi & perangkat (token bisa dicabut)'],
+  // Terakhir: skrip ini sengaja memicu throttle login, jadi jangan dijalankan
+  // sebelum suite lain yang masih butuh login normal.
+  ['smoke-hardening', 'throttle login, jejak audit, ekspor CSV, backup & status ops'],
 ];
 
 console.log(`Menjalankan ${suites.length} smoke test terhadap ${apiBase}\n`);

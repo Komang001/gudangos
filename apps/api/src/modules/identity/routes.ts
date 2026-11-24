@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { q1, q } from '../../db.ts';
 import { signToken, verifyPassword } from '../../auth.ts';
 import { authenticate, HttpError, requirePerm, sendError } from '../../http.ts';
+import { assertLoginAllowed, recordLoginAttempt } from '../../throttle.ts';
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -17,6 +18,9 @@ export async function identityRoutes(app: FastifyInstance) {
   app.post('/api/v1/auth/login', async (req, reply) => {
     try {
       const body = loginSchema.parse(req.body);
+      // Batasi percobaan sebelum memeriksa apa pun, supaya tidak ada beda waktu
+      // antara "email tidak ada" dan "password salah" yang bisa diintip.
+      await assertLoginAllowed(body.email, req.ip ?? null);
       const user = await q1<{
         id: string; tenant_id: string; email: string; full_name: string;
         password_hash: string | null; status: string; must_change_password: boolean;
@@ -26,9 +30,14 @@ export async function identityRoutes(app: FastifyInstance) {
         [body.email],
       );
       if (!user || !verifyPassword(body.password, user.password_hash)) {
+        await recordLoginAttempt(body.email, req.ip ?? null, false, 'invalid_credentials');
         throw new HttpError(401, 'Email atau password salah', 'invalid_credentials');
       }
-      if (user.status !== 'ACTIVE') throw new HttpError(403, 'Akun tidak aktif', 'account_inactive');
+      if (user.status !== 'ACTIVE') {
+        await recordLoginAttempt(body.email, req.ip ?? null, false, 'account_inactive');
+        throw new HttpError(403, 'Akun tidak aktif', 'account_inactive');
+      }
+      await recordLoginAttempt(body.email, req.ip ?? null, true, null);
 
       const secret = process.env.JWT_SECRET ?? 'dev-secret-jangan-dipakai-di-produksi';
       const jti = crypto.randomUUID();

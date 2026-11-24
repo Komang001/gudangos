@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { api, ApiError, fmtDate, fmtNum, getUser, getToken, login, logoutServer, type User } from './api';
+import { api, ApiError, downloadCsv, fmtDate, fmtNum, getUser, getToken, login, logoutServer, type User } from './api';
 
 import { AccessPage } from './AccessPage';
 import { MasterPage } from './MasterPage';
@@ -9,8 +9,9 @@ import { QuarantinePage } from './QuarantinePage';
 import { SessionsPage } from './SessionsPage';
 import { ReceivingPage } from './ReceivingPage';
 import { ValuationPage } from './ValuationPage';
+import { AuditPage } from './AuditPage';
 
-type Page = 'ringkasan' | 'terima' | 'nilai' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
+type Page = 'ringkasan' | 'terima' | 'nilai' | 'audit' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
 
 const PAGE_TITLE: Record<Page, string> = {
   ringkasan: 'Ringkasan operasi',
@@ -23,6 +24,7 @@ const PAGE_TITLE: Record<Page, string> = {
   slotting: 'Slotting ABC',
   terima: 'Penerimaan barang',
   nilai: 'Nilai persediaan',
+  audit: 'Jejak audit',
   pesanan: 'Pesanan keluar',
   movement: 'Transfer antar gudang & retur',
   quarantine: 'Karantina & pelepasan QC',
@@ -179,6 +181,9 @@ export default function App() {
             <NavItem active={page === 'quarantine'} onClick={() => setPage('quarantine')} label="Karantina & QC" />
           )}
           <NavItem active={page === 'sessions'} onClick={() => setPage('sessions')} label="Sesi & perangkat" />
+          {can('audit.read') && (
+            <NavItem active={page === 'audit'} onClick={() => setPage('audit')} label="Jejak audit" />
+          )}
           {can('rbac.read') && (
             <NavItem active={page === 'akses'} onClick={() => setPage('akses')} label="Akses & peran" />
           )}
@@ -241,6 +246,7 @@ export default function App() {
             <ReceivingPage siteId={siteId} notify={notify} canConfirm={can('receipt.confirm')} />
           )}
           {siteId && page === 'nilai' && <ValuationPage siteId={siteId} />}
+          {page === 'audit' && <AuditPage notify={notify} />}
           {siteId && page === 'pesanan' && <OrdersPage {...ctx} />}
           {siteId && page === 'movement' && (
             <MovementPage siteId={siteId} sites={sites.data?.data ?? []} can={can} notify={notify} />
@@ -525,7 +531,23 @@ function StockPage({ siteId }: Ctx) {
   return (
     <div className="stack">
       {stock.error && <div className="error">{stock.error}</div>}
-      <Panel title="Stok per SKU" actions={<span className="muted small">{rows.length} SKU</span>}>
+      <Panel
+        title="Stok per SKU"
+        actions={
+          <div className="row">
+            <span className="muted small">{rows.length} SKU</span>
+            <button
+              className="btn btn--ghost btn--sm"
+              type="button"
+              onClick={() =>
+                void downloadCsv(`/api/v1/reports/export?type=stock&site_id=${siteId}`, 'stok.csv').catch(() => undefined)
+              }
+            >
+              Ekspor CSV
+            </button>
+          </div>
+        }
+      >
         <table className="table table--hover">
           <thead>
             <tr>

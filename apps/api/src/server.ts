@@ -21,6 +21,10 @@ import { returnRoutes } from './modules/returns/routes.ts';
 import { quarantineRoutes } from './modules/quarantine/routes.ts';
 import { sessionRoutes } from './modules/sessions/routes.ts';
 import { valuationRoutes } from './modules/valuation/routes.ts';
+import { auditRoutes } from './modules/audit/routes.ts';
+import { exportRoutes } from './modules/exports/routes.ts';
+import { adminRoutes } from './modules/admin/routes.ts';
+import { startMaintenance } from './maintenance/backup.ts';
 import { staticRoutes } from './static.ts';
 
 const app = Fastify({
@@ -89,6 +93,9 @@ app.register(returnRoutes);
 app.register(quarantineRoutes);
 app.register(sessionRoutes);
 app.register(valuationRoutes);
+app.register(auditRoutes);
+app.register(exportRoutes);
+app.register(adminRoutes);
 
 // PWA operator: dilayani dari origin yang sama supaya tidak ada masalah CORS/preflight di lapangan.
 app.register(staticRoutes);
@@ -110,7 +117,12 @@ const host = process.env.HOST ?? '127.0.0.1';
 
 app
   .listen({ port, host })
-  .then(() => app.log.info(`GudangOS API siap di http://${host}:${port}`))
+  .then(() => {
+    app.log.info(`GudangOS API siap di http://${host}:${port}`);
+    // Penjadwal backup harian + bersih-bersih; hidup bersama API supaya tidak
+    // bergantung pada Task Scheduler yang diblokir kebijakan mesin ini.
+    startMaintenance();
+  })
   .catch((err) => {
     app.log.error(err);
     process.exit(1);

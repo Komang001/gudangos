@@ -16,7 +16,7 @@ Ada dua antarmuka, satu database:
 | Antarmuka | Perangkat | Untuk siapa | Isi |
 |---|---|---|---|
 | **PWA operator** (`/`) | HP / tablet | operator lapangan | daftar tugas, scan kamera, hitung fisik, antrean offline |
-| **Dashboard supervisor** (`/desk`) | laptop / desktop | supervisor, admin | stok, pesanan, persetujuan, nilai persediaan, akses & peran |
+| **Dashboard supervisor** (`/desk`) | laptop / desktop | supervisor, admin | stok, pesanan, persetujuan, nilai persediaan, jejak audit, backup, akses & peran |
 
 ---
 
@@ -102,6 +102,7 @@ Di luar alur utama ada: **transfer antar gudang** (lewat bin transit, stok tidak
 | Transfer & retur | transfer antar gudang, retur pelanggan (RMA) |
 | Karantina & QC | lepas ke stok atau musnahkan |
 | Sesi & perangkat | sesi login aktif, cabut sesi (HP hilang) |
+| Jejak audit | cari riwayat perubahan, ekspor CSV, status backup & uptime API |
 | Akses & peran | matriks izin × role, pengguna, lingkup gudang |
 
 ### PWA operator (`/`)
@@ -131,9 +132,8 @@ Jujur di depan, supaya tidak salah harap:
 
 | Belum ada | Keterangan |
 |---|---|
-| Backup otomatis + uji restore terjadwal | baru berupa prosedur manual (lihat SOP) |
-| Notifikasi (WhatsApp/Telegram/email) | approval menunggu & stok minimum belum memberi kabar |
-| Layar jejak audit | datanya ada, hanya bisa dibaca lewat SQL/API |
+| Notifikasi proaktif (WhatsApp/Telegram/email) | alarm API mati/backup gagal bisa dikirim lewat Telegram (opsional); approval menunggu & stok minimum belum memberi kabar |
+| Uji restore terjadwal otomatis | tersedia lewat `node scripts/backup.js --verify` dan dijalankan manual sebulan sekali |
 | Retur ke pemasok (RTV) | retur pelanggan sudah ada |
 | Printer label thermal (ZPL) | label dicetak lewat browser (A4 3 kolom / PDF) |
 | Billing 3PL, RFID, SSO | di luar cakupan tahap ini |
@@ -150,7 +150,7 @@ Jujur di depan, supaya tidak salah harap:
 | Frontend | React 18 + Vite; PWA operator (service worker, offline) dan dashboard supervisor |
 | Satu origin | API menyajikan `/` (PWA) dan `/desk` (dashboard) — tanpa CORS, token tidak menyeberang domain |
 | Label barcode | Code128 dibuat di server (`bwip-js`), tanpa internet |
-| Uji otomatis | 14 suite smoke (296 asersi) + 12 pemeriksaan UI browser, dijalankan di CI setiap push |
+| Uji otomatis | 15 suite smoke (323 asersi) + 13 pemeriksaan UI browser, dijalankan di CI setiap push |
 
 **Akun demo** (ganti sebelum dipakai sungguhan):
 
@@ -186,11 +186,11 @@ Jujur di depan, supaya tidak salah harap:
 
 | Bukti | Hasil |
 |---|---|
-| Migrasi dari database kosong | 13 migrasi berjalan bersih |
-| Smoke test | 14 suite, 296 asersi — semua lulus |
-| Pemeriksaan UI (browser sungguhan) | 12 pemeriksaan, 0 error konsol |
-| Kontrak API | 82 path, sinkron dengan kode (diperiksa otomatis) |
-| CI | hijau di setiap push (kontrak, API+smoke, build+UI) |
+| Migrasi dari database kosong | 14 migrasi berjalan bersih |
+| Smoke test | 15 suite, 323 asersi — semua lulus |
+| Pemeriksaan UI (browser sungguhan) | 13 pemeriksaan, 0 error konsol |
+| Kontrak API | 87 path, sinkron dengan kode (diperiksa otomatis) |
+| CI | hijau di setiap push (kontrak, type-check, API+smoke, build+UI) |
 | Data contoh | 32 barang, 2 gudang, 284 baris ledger, 749 baris audit, nilai stok Rp 178 juta |
 
 Cara membuktikan sendiri: lihat `README.md` (bagian "Verifikasi") dan `db/tests/rbac-proof.sql` untuk bukti bahwa izin benar-benar dibaca dari database.

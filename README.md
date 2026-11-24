@@ -386,7 +386,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 14 suite berurutan
+node scripts/smoke-all.mjs                               # 15 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -464,6 +464,39 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 ```
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
+
+## Pengerasan operasional (backup, alarm, jejak audit, throttle login)
+
+Tiga hal yang membuat aplikasi belum layak dipercaya menyimpan uang, sekarang ditutup:
+
+| Masalah | Yang sekarang ada |
+|---|---|
+| Login bisa ditebak tanpa batas | **Throttle**: 5 kegagalan per email / 20 per IP dalam 15 menit → `429 too_many_attempts`. Percobaan yang diblokir tetap dicatat, login berhasil mereset hitungan |
+| Riwayat audit ada tapi tak bisa dibaca | Menu **Jejak audit** (`audit.read` untuk ADMIN/AUDITOR): cari, filter aksi/entitas/rentang, **ekspor CSV** |
+| Tidak ada cara menjawab "kapan terakhir aman?" | **Backup harian otomatis** + status `AMAN/TERLAMBAT/BELUM_PERNAH` di dashboard + riwayat `backup_run` |
+
+### Backup
+
+- Penjadwal hidup **di dalam proses API** (`startMaintenance()`), target harian `BACKUP_HOUR` (bawaan 02:00), karena Task Scheduler diblokir kebijakan mesin ini.
+- Setiap dump **diverifikasi dengan membaca ulang isinya** (`pg_restore --list`, jumlah tabel berisi data) — backup yang belum terbukti bisa dibaca bukan backup.
+- Retensi: 14 backup terakhir + satu per Senin selama 60 hari.
+- Bisa dijalankan kapan saja dari dashboard (**Backup sekarang**) atau `node scripts/backup.js [--verify]`; `--verify` melakukan restore nyata ke database sementara dan membandingkan jumlah baris ledger.
+- Semua hasil tercatat di tabel `backup_run` (waktu, ukuran, pemicu JADWAL/MANUAL, pelaku).
+
+### Alarm & penjaga
+
+- `scripts/watchdog.js` memeriksa API tiap 5 menit; kalau mati, menyalakan ulang lewat launcher dan mengabari pemilik. Autostart lewat registry `GudangOS-Watchdog`.
+- Notifikasi Telegram **opsional**: isi `TELEGRAM_BOT_TOKEN` + `ALERT_CHAT_ID` di `apps/api/.env`. Tanpa itu, alarm tetap ditulis ke log dan dashboard.
+- Inilah yang gagal minggu ini: API mati lima hari tanpa pemberitahuan. Sekarang ada penjaga, status, dan alarm.
+
+### Verifikasi
+
+```bash
+node apps/api/scripts/smoke-hardening.mjs                 # 27 asersi
+python apps/desk/scripts/ui-check-audit.py                # jejak audit, ekspor CSV, backup dari dashboard
+```
+
+`smoke-hardening.mjs` membuktikan: percobaan ke-6 dijawab 429 sementara akun lain tetap bisa login, jejak audit hanya terbaca oleh yang berizin (picker 403), CSV berisi data nyata (bukan header kosong), backup menghasilkan berkas di disk yang bisa dibaca ulang, dan status berubah menjadi `AMAN` setelah backup.
 
 ## Nilai persediaan (moving average)
 
@@ -571,8 +604,8 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0013` di database kosong → seed akun demo → API dijalankan → **14 smoke test (296 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **12 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0014` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **15 smoke test (323 asersi)** |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **13 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 

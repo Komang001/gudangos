@@ -275,9 +275,14 @@ Keduanya sudah terdaftar untuk autostart saat logon; kalau setelah restart lapto
 - **Penerimaan** yang sudah dikonfirmasi: jangan dihapus. Koreksi lewat **penyesuaian** dengan alasan yang jelas + persetujuan orang lain, atau **retur ke pemasok** (belum tersedia — catat manual).
 - **Pesanan** yang salah: batalkan pesanan (`CANCEL`) — reservasi dilepas otomatis, stok yang sudah dipicking tetap harus diselesaikan/dikembalikan lewat penyesuaian.
 
-## D5. Lupa password
+## D5. Lupa password / akun tidak bisa login
 
-Admin: **Akses & peran** → pilih pengguna → **Reset pw**. Password baru harus diganti saat login.
+1. **Pesan 429 "Terlalu banyak percobaan login"** → akun sedang dibatasi 15 menit karena 5 kali salah password.
+   Tunggu 15 menit, atau admin **reset password** (langkah di bawah) — reset tidak menghapus penalti,
+   jadi pastikan password baru diketik benar.
+2. Admin: **Akses & peran** → pilih pengguna → **Reset pw**. Password baru harus diganti saat login.
+3. Kalau pengguna mengaku tidak pernah salah memasukkan password, curigai percobaan dari orang lain:
+   periksa **Jejak audit** dengan aksi `auth.login_failed` dan alamat IP-nya.
 
 ## D6. Perangkat offline
 
@@ -287,36 +292,77 @@ PWA tetap bisa dipakai: tugas yang diselesaikan masuk **antrean offline** dan te
 
 # BAGIAN E — BACKUP DAN PEMULIHAN
 
-## E1. Backup manual (wajib sebelum perubahan besar)
+## E1. Backup otomatis (sudah berjalan sendiri)
 
-Jalankan dari folder proyek (`C:\IndustrialProgrammer\gudangos`):
+Sejak versi ini, backup berjalan **otomatis setiap hari** di dalam proses API:
+
+- jam target `BACKUP_HOUR` (bawaan **02:00**), dijalankan penjadwal internal;
+- hasilnya **diverifikasi** dengan membaca ulang isi dump (jumlah tabel berisi data);
+- disimpan di `.local/backup/gudangos-YYYYMMDD-HHmm.dump`;
+- retensi: **14 backup terakhir** + satu per **Senin** selama 60 hari;
+- setiap hasil dicatat di tabel `backup_run` (berhasil/gagal, ukuran, pemicu).
+
+**Cara memeriksa (30 detik, bagian dari rutin harian):**
+buka `/desk` → **Jejak audit** → lihat KPI **Backup terakhir**:
+
+| Status | Arti | Tindakan |
+|---|---|---|
+| `AMAN` | backup < 26 jam | tidak ada |
+| `TERLAMBAT` | backup terakhir > 26 jam | jalankan **Backup sekarang**, lalu cek `.local/logs/api.log` |
+| `BELUM_PERNAH` | belum ada backup sukses | jalankan **Backup sekarang** hari ini juga |
+
+## E2. Backup manual (sebelum perubahan besar)
+
+Wajib dijalankan sebelum: migrasi skema, import massal, penghapusan data uji, atau perubahan konfigurasi.
+
+Cara cepat — dashboard: **Jejak audit** → **Backup sekarang**.
+
+Cara terminal (dari folder proyek):
 
 ```bash
-export PGPASSWORD=postgres
-.local/pgsql/bin/pg_dump.exe -h 127.0.0.1 -p 55432 -U postgres -d gudangos -Fc \
-  -f .local/backup/gudangos-$(date +%Y%m%d-%H%M).dump
+node scripts/backup.js            # dump + verifikasi isi + retensi
+node scripts/backup.js --verify   # sekaligus uji restore ke database sementara
 ```
 
-Hasil uji nyata: **262 KB, 55 tabel berisi data, selesai dalam 0,8 detik.**
+Hasil uji nyata: **268 KB, 57 tabel berisi data, 0,7 detik**; dengan `--verify` restore terbukti
+sama (284 baris ledger) dalam 2,8 detik.
 
-Aturan penyimpanan: simpan minimal **7 salinan harian + 4 mingguan**, dan **satu salinan di luar laptop** (flashdisk/drive kantor). Backup yang hanya ada di mesin yang sama bukan backup.
-
-## E2. Uji restore (sebulan sekali, wajib)
+## E3. Uji restore (wajib sebulan sekali)
 
 ```bash
-createdb -h 127.0.0.1 -p 55432 -U postgres gudangos_restore_test
-.local/pgsql/bin/pg_restore.exe -h 127.0.0.1 -p 55432 -U postgres -d gudangos_restore_test \
-  .local/backup/<berkas>.dump
-# cek angka kunci
-psql -d gudangos_restore_test -c "select count(*) from stock_ledger;"
-dropdb -h 127.0.0.1 -p 55432 -U postgres gudangos_restore_test
+node scripts/backup.js --verify
 ```
 
-Backup dinyatakan **sah** hanya bila restore berhasil dan jumlah baris ledger sama dengan produksi. Backup yang belum pernah diuji restore = belum ada backup.
+Perintah itu membuat database sementara, me-restore dump ke sana, membandingkan jumlah baris
+`stock_ledger` dengan produksi, lalu menghapus database sementara. Sukses = angka sama.
 
-> **Catatan jujur:** penjadwalan backup otomatis **belum ada** di aplikasi. Saat ini backup masih manual (E1). Ini pekerjaan berikutnya yang direkomendasikan.
+Aturan penyimpanan: **satu salinan wajib di luar laptop** (flashdisk/drive kantor), minimal
+seminggu sekali. Backup yang hanya ada di mesin yang sama bukan backup.
 
----
+## E4. Kalau API mati (dashboard tidak bisa dibuka)
+
+1. Cek: `curl http://127.0.0.1:8080/health`.
+2. Tunggu maksimal **5 menit** — `watchdog` memeriksa tiap 5 menit dan menyalakan ulang otomatis
+   (lihat `.local/logs/watchdog.log`).
+3. Kalau masih mati, nyalakan manual: `node scripts/api-autostart.js`.
+4. Kalau database juga mati (`db: down`): `node scripts/pg-autostart.js`.
+5. Setelah hidup, jalankan backup manual (E2) dan periksa `Jejak audit` untuk melihat aktivitas
+   terakhir sebelum mati.
+
+> Alarm: isi `TELEGRAM_BOT_TOKEN` + `ALERT_CHAT_ID` di `apps/api/.env` agar kejadian ini dikirim
+> ke HP. Tanpa itu, kejadian tetap tercatat di log dan dashboard, tetapi tidak ada yang diberi tahu.
+
+## E5. Membaca jejak audit (rutin mingguan)
+
+**Siapa:** supervisor/admin · **Di mana:** `/desk` → **Jejak audit**
+
+1. Pilih rentang **7 hari**, lalu periksa aksi yang sensitif:
+   `task.short_pick`, `shipment.partial`, `adjustment.approve`, `quarantine.scrap`,
+   `user.role_change`, `session.revoke`.
+2. Gunakan kolom **Cari** untuk nama orang atau nomor dokumen tertentu.
+3. Untuk temuan, klik **Ekspor CSV** dan lampirkan ke berita acara — jangan mengandalkan screenshot.
+4. Pola yang perlu diwaspadai: short pick berulang oleh orang yang sama, penyesuaian negatif
+   berulang di bin yang sama, atau approval oleh orang yang juga mengajukan.
 
 # LAMPIRAN 1 — Pesan kesalahan dan artinya
 
