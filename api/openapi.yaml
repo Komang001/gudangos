@@ -1149,7 +1149,7 @@ paths:
       parameters:
         - { in: query, name: limit, schema: { type: integer, default: 30 } }
       responses:
-        '200': { description: data[] berisi waktu, ukuran, ok/gagal, pemicu, pelaku }
+        '200': { description: 'data[] berisi waktu, ukuran, ok/gagal, pemicu, pelaku' }
     post:
       tags: [admin]
       summary: Jalankan backup sekarang (manual)
