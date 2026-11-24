@@ -21,7 +21,9 @@ gudangos/
 │  └─ src/modules/                  identity, sites, items, inventory, receipts, tasks
 ├─ docs/
 │  ├─ 01-blueprint.md               positioning, modul, alur, UX, roadmap
-│  └─ 02-data-model.md              ERD & invariant data
+│  ├─ 02-data-model.md              ERD & invariant data
+│  ├─ 03-pengenalan-aplikasi.md     apa & untuk apa aplikasi ini (versi baca: .docx)
+│  └─ 04-sop-operasional.md         SOP harian per peran (versi baca: .docx)
 └─ .local/                          PostgreSQL portable + log (tidak di-commit)
 ```
 

@@ -1,0 +1,397 @@
+# GudangOS — SOP Operasional
+
+**Standar Operasional Prosedur penggunaan aplikasi GudangOS**
+Versi 1.0 · November 2026 · Berlaku untuk gudang sendiri (single tenant)
+
+---
+
+## 1. Tujuan dan ruang lingkup
+
+SOP ini mengatur **siapa mengerjakan apa, di layar mana, dengan urutan apa** agar stok di aplikasi selalu sama dengan fisik di rak, dan setiap pergerakan barang punya bukti.
+
+Berlaku untuk: penerimaan barang, penempatan, pengambilan & pengiriman, penghitungan fisik, transfer antar gudang, retur pelanggan, karantina, serta pengelolaan akses dan data.
+
+Di luar ruang lingkup: pembelian ke pemasok (dilakukan di luar aplikasi), pengiriman oleh ekspedisi (aplikasi hanya mencatat nomor resi), dan akuntansi keuangan.
+
+---
+
+## 2. Peran dan tanggung jawab
+
+| Peran | Akun contoh | Boleh melakukan | Tidak boleh |
+|---|---|---|---|
+| **Operator** (RECEIVER/PICKER) | `picker@…` | scan terima/taruh/ambil, hitung fisik | menyetujui penyesuaian, mengubah master data |
+| **Supervisor** | `supervisor@…` | semua pekerjaan operator + menyetujui penyesuaian + pesanan/wave | mengelola pengguna & izin |
+| **Admin** | `admin@…` | semua, termasuk pengguna, peran, sesi, master data | — |
+
+**Segregation of duties:** orang yang mengajukan penyesuaian **tidak boleh** menyetujuinya sendiri. Sistem menolak dengan `403 same_user_approval`. Ini bukan gangguan, ini kontrol.
+
+---
+
+## 3. Sepuluh aturan wajib
+
+1. **Satu akun satu orang.** Jangan berbagi login; jejak audit menjadi tidak berarti.
+2. **Scan, jangan ketik**, kecuali label rusak — dan tulis alasannya di catatan.
+3. **Jangan pernah mengubah stok langsung lewat SQL/DBeaver.** Semua perubahan lewat aplikasi agar ledger dan nilai ikut tercatat.
+4. **Jangan menghapus riwayat.** `stock_ledger` dan `audit_log` menolak UPDATE/DELETE — itu memang disengaja.
+5. **Selesaikan tugas di aplikasi, bukan di kertas.** Tugas yang dikerjakan tanpa ditutup akan muncul lagi sebagai backlog.
+6. **Barang rusak jangan dibiarkan di bin GOOD.** Pindahkan ke karantina (lewat retur/QC) supaya tidak teralokasi ke pesanan.
+7. **Hitung fisik tanpa melihat angka sistem** (blind count). Kalau melihat, godaan "menyesuaikan" muncul.
+8. **Jangan kirim pesanan yang belum dipicking.** Sistem akan menolak; jangan dipaksa dengan penyesuaian stok.
+9. **Laporkan HP hilang dalam 1 jam** agar sesinya dicabut (lihat D1).
+10. **Backup sebelum perubahan besar** (migrasi, import massal, hapus data uji).
+
+---
+
+# BAGIAN A — SETUP AWAL (sekali saja)
+
+## A1. Menyiapkan gudang, zona, dan bin
+
+**Siapa:** admin · **Di mana:** `/desk` → **Master data** → tab *Lokasi & bin*
+
+1. Pastikan gudang (site) sudah ada — mis. `WH-JKT`. Satu gudang = satu lokasi fisik.
+2. Buat zona sesuai fungsi: `RCV` (terima), `STO` (simpan), `PCK` (picking cepat), `STG` (packing), `QAR` (karantina), `DSP` (dispatch).
+3. Buat bin di dalam zona. Pola kode yang dipakai: `A-01-1-1` = aisle A, rak 01, level 1, bin 1. **Isi `pick_order`** — angka ini menentukan urutan rute picking (kecil dikunjungi lebih dulu).
+4. Hasil yang diharapkan: daftar bin muncul dengan zona dan jumlah lokasi benar.
+   *Kalau gagal* `409 duplicate`: kode bin sudah dipakai di gudang itu — pakai kode lain.
+
+## A2. Mendaftarkan barang dan harga
+
+**Siapa:** admin · **Di mana:** `/desk` → **Master data** → tab *Barang*
+
+1. Isi SKU, nama, satuan dasar, dan **mode pelacakan**:
+   - `NONE` — barang curah (bearing, baut)
+   - `LOT` — berbatch/kedaluwarsa (oli, bahan kimia)
+   - `SERIAL` — bernomor seri (laptop, mesin)
+2. Isi **harga standar** (Rp). Harga ini dipakai bila penerimaan tidak menyebut harga PO. Tanpa harga, barang tercatat bernilai 0 dan muncul di laporan sebagai *SKU belum punya harga*.
+3. Untuk barang berseri, isi prefiks seri (mis. `SN-LAP`) agar penomoran konsisten.
+4. Hasil yang diharapkan: barang muncul di daftar, harga tampil.
+
+## A3. Mencetak label rak (lakukan lebih dulu — paling besar efeknya)
+
+**Siapa:** admin · **Di mana:** `/desk` → **Master data** → tab *Import CSV* / tombol **Label**, atau langsung `GET /api/v1/labels/print?kind=bin&site_id=<id>&copies=1`
+
+1. Cetak label semua bin (dan dock) pada kertas A4 3 kolom atau printer label.
+2. Tempel di rak **pada posisi yang mudah dipindai dari depan** (jangan di bawah, jangan tertutup barang).
+3. Cocokkan satu per satu: kode di label harus sama dengan kode bin di aplikasi.
+4. Hasil: setiap rak punya barcode yang bisa dipindai.
+
+## A4. Label barang
+
+- **Barang dengan barcode pabrik** (elektronik): daftarkan barcode itu ke barang (Master data → ubah barang → barcode). Tidak perlu cetak label baru.
+- **Barang tanpa barcode** (spare part, cairan): cetak label `kind=item` berisi SKU, tempel di kemasan/bin barang.
+- **Barang berseri:** nomor seri dibaca dari label pabrik atau dicetak dari daftar seri saat penerimaan.
+
+## A5. Membuat pengguna dan peran
+
+**Siapa:** admin · **Di mana:** `/desk` → **Akses & peran**
+
+1. **+ Tambah pengguna** → isi nama, email, password awal (minimal 10 karakter, huruf + angka, tidak boleh memuat bagian email).
+2. Beri peran sesuai pekerjaan (operator penerimaan/picking, supervisor, auditor).
+3. Batasi **lingkup gudang** bila orang itu hanya boleh bekerja di satu gudang.
+4. Minta pengguna mengganti password saat login pertama.
+5. Hasil: pengguna bisa login; coba login sekali dengan akun tersebut untuk memastikan perannya benar.
+
+## A6. Menetapkan kebijakan scan
+
+Kebijakan disimpan per gudang (`site.require_scan_receipt`, `site.require_scan_putaway`). Bawaannya **wajib scan**. Ubah hanya bila gudang memang belum siap label:
+
+```sql
+update site set require_scan_receipt = false where code = 'WH-JKT';
+```
+
+Catat alasan perubahan di berita acara — melemahkan kontrol harus punya jejak.
+
+---
+
+# BAGIAN B — RUTIN HARIAN
+
+## B1. Membuka gudang (5 menit, supervisor)
+
+| # | Periksa | Cara |
+|---|---|---|
+| 1 | API hidup | buka `/desk`; kalau gagal lihat D3 |
+| 2 | Tugas menggantung dari hari sebelumnya | menu **Tugas & wave** |
+| 3 | Penyesuaian menunggu persetujuan | menu **Persetujuan** |
+| 4 | Lot mendekati kedaluwarsa | menu **Kedaluwarsa** |
+| 5 | Stok di bawah minimum | menu **Isi ulang** |
+
+Catat temuan di buku serah terima shift.
+
+## B2. Menerima barang dari pemasok
+
+**Siapa:** supervisor (dokumen) + operator (scan) · **Di mana:** `/desk` → **Penerimaan**
+
+1. Supervisor: **Penerimaan baru** → isi No. PO, pilih pemasok → tambah baris: barang, qty, **harga satuan** (sesuai PO/surat jalan), dan **nomor seri** untuk barang berseri.
+2. Klik **Buat dokumen penerimaan**. Dokumen berstatus `OPEN` — **stok belum bertambah**.
+3. Operator membongkar barang, lalu **scan**:
+   - kolom **Scan bin/dock** → scan label dock (mis. `DOCK-01`)
+   - kolom **Scan barang** per baris → scan barcode barang
+   - kolom **Scan nomor seri** → scan/paste semua seri, dipisah koma
+4. Klik **Konfirmasi penerimaan**.
+5. Hasil yang diharapkan: stok masuk, tugas **TARUH** muncul di HP operator.
+
+**Bila ditolak:**
+
+| Pesan | Arti | Tindakan |
+|---|---|---|
+| `Scan bin/dock penerimaan wajib` | belum scan dock | scan label dock |
+| `Dock tidak cocok…` | salah dock | pindah ke dock yang benar atau perbaiki dokumen |
+| `Barang X belum discan` | ada baris terlewat | scan semua baris |
+| `Nomor seri tidak cocok…` | jumlah/seri tidak sama dengan dokumen | hitung ulang fisik; bila barang kurang, buat dokumen baru sesuai kenyataan — jangan paksakan |
+
+> **Penting:** bila fisik kurang dari surat jalan, **jangan** konfirmasi lalu menyesuaikan stok. Buat dokumen penerimaan sesuai jumlah yang benar-benar diterima, dan catat kekurangan ke pemasok.
+
+## B3. Menaruh barang (putaway)
+
+**Siapa:** operator · **Di mana:** PWA → **Tugas** → kartu **TARUH**
+
+1. Buka tugas, tekan **Ambil tugas ini**.
+2. Scan **barang** → scan **bin tujuan** (aplikasi menyebut bin tujuannya).
+3. Tekan **Selesaikan tugas**.
+4. Hasil: stok pindah dari area terima ke bin; saldo per bin bertambah.
+
+*Kalau bin penuh atau tidak layak:* jangan taruh di bin lain tanpa scan. Laporkan ke supervisor untuk mengubah bin tujuan (tugas bisa diselesaikan dengan `to_location_id` baru oleh supervisor).
+
+## B4. Memproses pesanan keluar
+
+**Siapa:** supervisor (dokumen & wave) + operator (picking) · **Di mana:** `/desk` → **Pesanan**, PWA untuk picking
+
+1. Supervisor membuat pesanan: **Pesanan** → tambah pesanan (pelanggan, baris barang & qty).
+2. Klik **Alokasi** → sistem memilih bin secara FEFO + rute terdekat. Status menjadi `IN_PROGRESS` (lengkap) atau `PARTIAL` (stok kurang).
+3. Buat **wave** dari menu **Tugas & wave** → tugas PICK muncul di HP operator, urut rute.
+4. Operator: buka tugas → **Ambil tugas ini** → scan **bin asal** → scan **barang** → scan **nomor seri** (bila berseri) → **Selesaikan tugas**.
+5. Supervisor: **Pesanan** → tombol **Kirim** (bila lengkap) atau **Kirim sebagian (n)** (bila kurang).
+6. Hasil: stok keluar, status pesanan `CLOSED`; bila sebagian, `PARTIAL` dengan sisa tercatat.
+
+## B5. Kirim sebagian dan short pick
+
+**Kapan:** stok di bin kurang dari yang diminta.
+
+1. Operator menemukan bin hanya berisi 2 dari 5 → isi **Jumlah yang diambil = 2** → pilih **alasan** (bin kosong / rusak / tidak ditemukan) → selesaikan.
+2. Supervisor melihat sisa di kolom **Sisa** pada menu Pesanan.
+3. Klik **Kirim sebagian (2)** untuk mengirim yang ada.
+4. Sisa tetap **ditahan** untuk pesanan itu (tidak bisa direbut pesanan lain). Setelah stok datang: **Alokasi** lagi → wave → picking → **Kirim** untuk melunasi.
+
+> Jangan membuat pesanan baru untuk sisa pengiriman. Backorder pada pesanan yang sama menjaga riwayat pelanggan tetap satu.
+
+## B6. Menghitung fisik (cycle count)
+
+**Siapa:** operator (hitung) + supervisor (setujui) · **Di mana:** `/desk` → **Stok & lokasi** / PWA → **Hitung**
+
+1. Supervisor membuat dokumen hitung untuk zona/bin tertentu.
+2. Operator menghitung tanpa melihat angka sistem (blind count) dan mengisi hasil.
+3. Bila menemukan barang yang tidak ada di sistem, tambahkan **baris temuan**.
+4. Supervisor menutup dokumen → terbentuk **penyesuaian menunggu persetujuan**.
+5. **Orang berbeda** menyetujui (admin/supervisor lain).
+6. Hasil: stok menyesuaikan, ledger mencatat `ADJUST`, nilai ikut berubah.
+
+*Selisih besar (>5% atau >Rp 1 juta):* jangan langsung setujui. Hitung ulang, cek pengiriman/penerimaan yang belum ditutup, baru putuskan.
+
+## B7. Menutup gudang (supervisor)
+
+1. Pastikan **tidak ada tugas terbuka** (menu Tugas & wave).
+2. Pastikan tidak ada penyesuaian `PENDING` yang dibiarkan tanpa alasan.
+3. Catat kejadian penting (barang rusak, keterlambatan, selisih) di buku shift.
+4. Bila ada perubahan besar besok (import, migrasi), lakukan **backup** (Bagian E).
+
+---
+
+# BAGIAN C — PROSES BERKALA
+
+## C1. Transfer antar gudang
+
+**Di mana:** `/desk` → **Transfer & retur** → tab *Transfer*
+
+1. Buat transfer: gudang asal, gudang tujuan, barang + qty + bin asal.
+2. **Kirim** → stok pindah ke bin transit gudang tujuan (status `IN_PROGRESS`).
+3. **Terima** di gudang tujuan → pilih bin tujuan → status `CLOSED`.
+4. Aturan: selama perjalanan stok **tetap tercatat** (di bin transit), tidak pernah "hilang di jalan". Pembatalan hanya boleh saat status `DRAFT`.
+
+## C2. Retur pelanggan (RMA)
+
+1. Buat retur: pelanggan, barang, qty, **kondisi** barang (`GOOD` / `HOLD` / `QUARANTINE` / `DAMAGED` / `SCRAP`).
+2. Barang berseri wajib menyebut nomor seri (1 unit per baris).
+3. Terima retur → tentukan bin tujuan (kecuali `SCRAP`).
+4. `GOOD` kembali bisa dijual; `HOLD`/`QUARANTINE` tidak bisa dialokasikan sampai dilepas QC; `SCRAP` tidak menambah stok.
+
+## C3. Karantina dan pemusnahan
+
+**Di mana:** `/desk` → **Karantina & QC**
+
+- **Lepas ke stok** → barang kembali `GOOD` dan bisa dijual.
+- **Musnahkan** → stok berkurang, seri menjadi `SCRAPPED`, dan **nilainya tercatat sebagai kerugian**.
+
+Keduanya butuh izin `inventory.adjust.approve` — operator tidak bisa melakukannya sendiri.
+
+## C4. Tinjauan nilai persediaan (bulanan)
+
+**Di mana:** `/desk` → **Nilai persediaan**
+
+1. Catat total nilai, jumlah SKU, dan **SKU tanpa harga** — yang terakhir harus nol; kalau tidak, lengkapi harga standar.
+2. Buka **Kartu stok** barang bernilai besar untuk memastikan pergerakan masuk akal.
+3. Bandingkan **kerugian 30 hari** dengan bulan lalu; bila naik tajam, cari penyebabnya (selisih hitung, rusak, pencurian).
+4. Laporkan ke pemilik: total nilai, kerugian, dan barang bernilai tertinggi.
+
+## C5. Tinjauan akses (bulanan)
+
+1. **Akses & peran** → periksa daftar pengguna: siapa yang sudah tidak bertugas?
+2. **Nonaktifkan** akun yang tidak dipakai (jangan dihapus — riwayat harus tetap terbaca).
+3. **Sesi & perangkat** → cabut sesi yang tidak dikenal.
+4. Periksa matriks izin: pastikan operator tidak punya izin persetujuan.
+
+---
+
+# BAGIAN D — KEJADIAN KHUSUS
+
+## D1. HP operator hilang atau dicuri
+
+**Siapa:** admin · **batas waktu 1 jam**
+
+1. `/desk` → **Sesi & perangkat** → pilih pengguna → **Cabut semua sesi pengguna ini**.
+2. Nonaktifkan akun bila HP memang tidak kembali.
+3. Ganti password pengguna.
+4. Catat kejadian (waktu, perangkat, tindakan) — pencabutan otomatis masuk audit.
+
+## D2. Barang tidak ditemukan di bin
+
+1. Jangan langsung menyesuaikan stok.
+2. Cari di bin sekitar (salah taruh paling sering terjadi), cek riwayat lewat **Kartu stok**.
+3. Bila tetap tidak ada: buat **hitung fisik** untuk bin tersebut, lalu penyesuaian dengan alasan `TIDAK_DITEMUKAN` — disetujui orang lain.
+4. Bila pola berulang di satu orang/zona, laporkan sebagai dugaan kehilangan.
+
+## D3. Dashboard/API tidak bisa dibuka
+
+| Gejala | Cek | Tindakan |
+|---|---|---|
+| Halaman tidak terbuka sama sekali | `curl http://127.0.0.1:8080/health` tidak menjawab | nyalakan API: `node scripts/api-autostart.js` |
+| Health menjawab `db: down` | port `55432` | nyalakan DB: `node scripts/pg-autostart.js` |
+| Halaman terbuka, data kosong | login/izin | pastikan peran pengguna, cek `site_id` |
+
+Keduanya sudah terdaftar untuk autostart saat logon; kalau setelah restart laptop aplikasi tetap mati, periksa entri registry Run (`GudangOS-PostgreSQL`, `GudangOS-API`).
+
+## D4. Salah input dokumen
+
+- **Penerimaan** yang belum dikonfirmasi: perbaiki/batalkan dokumennya (stok belum berubah).
+- **Penerimaan** yang sudah dikonfirmasi: jangan dihapus. Koreksi lewat **penyesuaian** dengan alasan yang jelas + persetujuan orang lain, atau **retur ke pemasok** (belum tersedia — catat manual).
+- **Pesanan** yang salah: batalkan pesanan (`CANCEL`) — reservasi dilepas otomatis, stok yang sudah dipicking tetap harus diselesaikan/dikembalikan lewat penyesuaian.
+
+## D5. Lupa password
+
+Admin: **Akses & peran** → pilih pengguna → **Reset pw**. Password baru harus diganti saat login.
+
+## D6. Perangkat offline
+
+PWA tetap bisa dipakai: tugas yang diselesaikan masuk **antrean offline** dan terkirim otomatis saat jaringan kembali. Jangan menutup paksa aplikasi sebelum antrean kosong — periksa di layar **Saya** → *Antrean offline*.
+
+---
+
+# BAGIAN E — BACKUP DAN PEMULIHAN
+
+## E1. Backup manual (wajib sebelum perubahan besar)
+
+Jalankan dari folder proyek (`C:\IndustrialProgrammer\gudangos`):
+
+```bash
+export PGPASSWORD=postgres
+.local/pgsql/bin/pg_dump.exe -h 127.0.0.1 -p 55432 -U postgres -d gudangos -Fc \
+  -f .local/backup/gudangos-$(date +%Y%m%d-%H%M).dump
+```
+
+Hasil uji nyata: **262 KB, 55 tabel berisi data, selesai dalam 0,8 detik.**
+
+Aturan penyimpanan: simpan minimal **7 salinan harian + 4 mingguan**, dan **satu salinan di luar laptop** (flashdisk/drive kantor). Backup yang hanya ada di mesin yang sama bukan backup.
+
+## E2. Uji restore (sebulan sekali, wajib)
+
+```bash
+createdb -h 127.0.0.1 -p 55432 -U postgres gudangos_restore_test
+.local/pgsql/bin/pg_restore.exe -h 127.0.0.1 -p 55432 -U postgres -d gudangos_restore_test \
+  .local/backup/<berkas>.dump
+# cek angka kunci
+psql -d gudangos_restore_test -c "select count(*) from stock_ledger;"
+dropdb -h 127.0.0.1 -p 55432 -U postgres gudangos_restore_test
+```
+
+Backup dinyatakan **sah** hanya bila restore berhasil dan jumlah baris ledger sama dengan produksi. Backup yang belum pernah diuji restore = belum ada backup.
+
+> **Catatan jujur:** penjadwalan backup otomatis **belum ada** di aplikasi. Saat ini backup masih manual (E1). Ini pekerjaan berikutnya yang direkomendasikan.
+
+---
+
+# LAMPIRAN 1 — Pesan kesalahan dan artinya
+
+| Kode | Arti | Tindakan |
+|---|---|---|
+| `scan_required` | ada langkah scan yang belum dilakukan | scan sesuai pesan (dock/barang/seri/bin) |
+| `wrong_location` | bin/dock yang dipindai bukan yang seharusnya | pindah ke lokasi benar; jangan paksa |
+| `wrong_destination` | bin tujuan putaway salah | scan bin yang disebut aplikasi |
+| `wrong_item` | barang yang dipindai bukan barang tugas | ambil barang yang benar |
+| `wrong_serial` | nomor seri tidak cocok | cocokkan fisik seri dengan dokumen |
+| `serial_partial` | unit berseri tidak bisa diambil sebagian | satu seri = satu unit |
+| `short_reason_required` | jumlah diambil kurang tapi alasan kosong | isi alasan |
+| `invalid_qty` | jumlah di luar batas tugas | periksa angka |
+| `insufficient_stock` | stok di bin tidak cukup | cek bin lain / hitung ulang |
+| `not_picked` | belum ada barang dipicking | selesaikan picking dulu |
+| `incomplete_pick` | pengiriman kurang dan tidak memakai kirim sebagian | klik **Kirim sebagian** atau lengkapi picking |
+| `invalid_state` | dokumen sudah dalam status yang tidak mengizinkan aksi | muat ulang halaman, cek status |
+| `session_revoked` / `session_expired` | sesi dicabut / kedaluwarsa (8 jam) | login ulang |
+| `site_forbidden` | mencoba mengakses gudang di luar lingkup | minta admin memperluas lingkup |
+| `same_user_approval` | menyetujui pengajuan sendiri | minta orang lain menyetujui |
+| `no_storage_zone` | gudang belum punya zona penyimpanan | lengkapi zona & bin (A1) |
+
+---
+
+# LAMPIRAN 2 — Perintah darurat
+
+```bash
+cd C:\IndustrialProgrammer\gudangos
+
+node scripts/pg-autostart.js            # nyalakan database (tanpa jendela)
+node scripts/api-autostart.js           # nyalakan API
+node scripts/api-autostart.js --restart # restart API setelah ubah kode
+node scripts/api-autostart.js --stop    # matikan API
+curl http://127.0.0.1:8080/health       # cek status: harus {"status":"ok","db":"up"}
+
+node scripts/check-api-contract.mjs     # pastikan kontrak API masih sinkron
+```
+
+Membuka database dengan tampilan (untuk investigasi):
+
+```
+klik dua kali: buka-database.cmd
+klik dua kali: bukti-rbac.cmd          # bukti izin dibaca dari database
+```
+
+---
+
+# LAMPIRAN 3 — Checklist harian (cetak dan tempel)
+
+```
+Tanggal: ____________   Shift: ______   Supervisor: ____________________
+
+PEMBUKAAN
+[ ] Dashboard terbuka, /health "ok"
+[ ] Tidak ada tugas menggantung dari kemarin  (jumlah: ____)
+[ ] Tidak ada persetujuan menunggu           (jumlah: ____)
+[ ] Lot mendekati kedaluwarsa diperiksa
+[ ] Stok di bawah minimum diperiksa
+
+SELAMA SHIFT
+[ ] Semua penerimaan dikonfirmasi dengan scan
+[ ] Semua tugas putaway/picking ditutup
+[ ] Barang rusak dipindah ke karantina
+[ ] Selisih ditemukan → dokumen hitung dibuat
+
+PENUTUPAN
+[ ] Tugas terbuka: ____ (alasan bila ada)
+[ ] Penyesuaian pending: ____ (alasan bila ada)
+[ ] Kejadian penting dicatat:
+    ______________________________________________________________
+[ ] Backup dijalankan (bila ada perubahan besar): [ ]
+
+Tanda tangan: ____________________
+```
+
+---
+
+*Dokumen ini bagian dari repo GudangOS. Perubahan prosedur harus disertai perubahan versi dokumen dan dicatat di riwayat git.*
