@@ -10,6 +10,7 @@ import { SessionsPage } from './SessionsPage';
 import { ReceivingPage } from './ReceivingPage';
 import { ValuationPage } from './ValuationPage';
 import { AuditPage } from './AuditPage';
+import { NotificationBell } from './NotificationBell';
 
 type Page = 'ringkasan' | 'terima' | 'nilai' | 'audit' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
 
@@ -219,6 +220,7 @@ export default function App() {
             </div>
           </div>
           <div className="topbar__actions">
+            <NotificationBell notify={notify} />
             <label className="field field--tight field--inline">
               <span>Periode</span>
               <select value={days} onChange={(e) => setDays(Number(e.target.value))}>

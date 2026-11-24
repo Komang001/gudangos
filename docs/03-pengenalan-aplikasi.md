@@ -31,6 +31,8 @@ Ada dua antarmuka, satu database:
 | "Siapa yang mengubah stok ini?" | Jejak audit append-only: 749 baris tercatat di database contoh, tidak bisa dihapus |
 | "Nilai stok saya berapa?" | Nilai persediaan moving average per barang, plus kerugian (shrinkage) dalam rupiah |
 | HP operator hilang, akun masih aktif | Sesi per perangkat bisa dicabut seketika oleh admin |
+| Approval menumpuk tanpa ada yang tahu | Notifikasi `APPROVAL_PENDING` dan eskalasi `CRITICAL` bila >24 jam |
+| Stok habis baru ketahuan saat ada pesanan | Notifikasi `LOW_STOCK` saat qty ≤ titik pesan ulang |
 
 ---
 
@@ -132,7 +134,7 @@ Jujur di depan, supaya tidak salah harap:
 
 | Belum ada | Keterangan |
 |---|---|
-| Notifikasi proaktif (WhatsApp/Telegram/email) | alarm API mati/backup gagal bisa dikirim lewat Telegram (opsional); approval menunggu & stok minimum belum memberi kabar |
+| Notifikasi ke pihak luar | approval menunggu, approval terlambat, dan stok menipis sudah memberi kabar (lonceng + ringkasan Telegram); belum ada notifikasi ke pelanggan, ekspedisi, atau pemasok |
 | Uji restore terjadwal otomatis | tersedia lewat `node scripts/backup.js --verify` dan dijalankan manual sebulan sekali |
 | Retur ke pemasok (RTV) | retur pelanggan sudah ada |
 | Printer label thermal (ZPL) | label dicetak lewat browser (A4 3 kolom / PDF) |
@@ -150,7 +152,7 @@ Jujur di depan, supaya tidak salah harap:
 | Frontend | React 18 + Vite; PWA operator (service worker, offline) dan dashboard supervisor |
 | Satu origin | API menyajikan `/` (PWA) dan `/desk` (dashboard) — tanpa CORS, token tidak menyeberang domain |
 | Label barcode | Code128 dibuat di server (`bwip-js`), tanpa internet |
-| Uji otomatis | 15 suite smoke (323 asersi) + 13 pemeriksaan UI browser, dijalankan di CI setiap push |
+| Uji otomatis | 16 suite smoke (343 asersi) + 14 pemeriksaan UI browser, dijalankan di CI setiap push |
 
 **Akun demo** (ganti sebelum dipakai sungguhan):
 
@@ -186,10 +188,10 @@ Jujur di depan, supaya tidak salah harap:
 
 | Bukti | Hasil |
 |---|---|
-| Migrasi dari database kosong | 14 migrasi berjalan bersih |
-| Smoke test | 15 suite, 323 asersi — semua lulus |
-| Pemeriksaan UI (browser sungguhan) | 13 pemeriksaan, 0 error konsol |
-| Kontrak API | 87 path, sinkron dengan kode (diperiksa otomatis) |
+| Migrasi dari database kosong | 15 migrasi berjalan bersih |
+| Smoke test | 16 suite, 343 asersi — semua lulus |
+| Pemeriksaan UI (browser sungguhan) | 14 pemeriksaan, 0 error konsol |
+| Kontrak API | 92 path, sinkron dengan kode (diperiksa otomatis) |
 | CI | hijau di setiap push (kontrak, type-check, API+smoke, build+UI) |
 | Data contoh | 32 barang, 2 gudang, 284 baris ledger, 749 baris audit, nilai stok Rp 178 juta |
 

@@ -386,7 +386,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 15 suite berurutan
+node scripts/smoke-all.mjs                               # 16 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -464,6 +464,33 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 ```
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
+
+## Notifikasi operasional (yang tidak boleh menunggu dibuka)
+
+Sebelum ini, approval menunggu dan stok menipis hanya terlihat kalau seseorang membuka menu yang tepat. Sekarang:
+
+| Kejadian | Notifikasi | Pengulangan |
+|---|---|---|
+| Penyesuaian stok `PENDING` | `APPROVAL_PENDING` — nomor dokumen, pengaju, berapa jam | sekali per dokumen |
+| Menunggu > 24 jam | `APPROVAL_AGING` (`CRITICAL`) — pekerjaan tertahan | sekali per dokumen |
+| Stok ≤ titik pesan ulang | `LOW_STOCK` — qty vs batas, per gudang | sekali per hari per barang/gudang |
+
+Cara kerjanya:
+
+- **Pemindai berjalan di dalam API** (`startNotificationScheduler`), interval `NOTIFY_INTERVAL_MINUTES` (bawaan 15 menit). Bisa dimatikan dengan `NOTIFY_ENABLED=false` (dipakai saat uji).
+- **Anti-spam**: setiap kejadian punya `dedupe_key` dengan indeks unik; stok rendah dibatasi sekali per hari.
+- **Satu ringkasan per putaran** ke Telegram (kalau `TELEGRAM_BOT_TOKEN` + `ALERT_CHAT_ID` diisi), bukan satu pesan per baris. Tanpa token, notifikasi tetap tercatat dan muncul di dashboard.
+- **Lonceng di bilah atas** menampilkan jumlah belum dibaca di semua halaman; panel berisi daftar, "Tandai dibaca", dan "Tandai semua".
+- Notifikasi mengikuti **lingkup gudang** pengguna; notifikasi tingkat tenant (mis. backup) terlihat oleh semua.
+
+### Verifikasi
+
+```bash
+node apps/api/scripts/smoke-notifications.mjs               # 20 asersi
+python apps/desk/scripts/ui-check-notifications.py          # lonceng + panel + tandai semua
+```
+
+`smoke-notifications.mjs` membuktikan: scan membuat notifikasi persetujuan, scan berulang **tidak** menggandakan, notifikasi menunjuk dokumen yang benar, eskalasi `CRITICAL` muncul setelah 24 jam, stok rendah tercatat sekali per hari, operator bisa melihat tetapi **tidak boleh** memicu scan (403), dan badge kembali 0 setelah ditandai semua.
 
 ## Pengerasan operasional (backup, alarm, jejak audit, throttle login)
 
@@ -604,8 +631,8 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0014` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **15 smoke test (323 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **13 UI check Playwright** (Chromium) → screenshot diunggah sebagai artifact |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **16 smoke test (343 asersi)** |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **12 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 

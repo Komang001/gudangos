@@ -106,7 +106,7 @@ jobs:
           done
           echo "API gagal start"; tail -50 "$RUNNER_TEMP/api.log"; exit 1
 
-      - name: Smoke test (15 suite, 323 asersi, database kosong)
+      - name: Smoke test (16 suite, 343 asersi, database kosong)
         run: node scripts/smoke-all.mjs
 
       - name: Diagnosa saat gagal (tanpa mengubah data lagi)
@@ -204,12 +204,12 @@ jobs:
       - name: Siapkan stok untuk uji UI (fixture idempoten)
         run: node apps/api/scripts/seed-stock.mjs
 
-      - name: UI check dashboard (11 halaman)
+      - name: UI check dashboard (12 halaman)
         env:
           PSQL_BIN: psql
         run: |
           set -euo pipefail
-          for s in ui-check ui-check-rbac ui-check-users ui-check-master ui-check-movement ui-check-quarantine ui-check-sessions ui-check-partial ui-check-receiving ui-check-valuation ui-check-audit; do
+          for s in ui-check ui-check-rbac ui-check-users ui-check-master ui-check-movement ui-check-quarantine ui-check-sessions ui-check-partial ui-check-receiving ui-check-valuation ui-check-audit ui-check-notifications; do
             echo "── $s"
             python "apps/desk/scripts/$s.py"
           done

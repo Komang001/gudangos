@@ -272,3 +272,65 @@ body {
 }
 .csvbox:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .note--ok { background: #dcfce7; color: #14532d; }
+
+/* Notifikasi: lonceng di bilah atas */
+.bell { position: relative; }
+.bell__button {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  cursor: pointer;
+  font-size: 17px;
+  line-height: 1;
+}
+.bell__button--active { border-color: #f59e0b; }
+.bell__badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.bell__panel {
+  position: absolute;
+  right: 0;
+  top: 46px;
+  width: 380px;
+  max-height: 460px;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+  z-index: 50;
+}
+.bell__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: var(--card);
+}
+.bell__item {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+}
+.bell__item--read { opacity: 0.6; }
+.bell__item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bell__title { font-weight: 600; font-size: 13px; }

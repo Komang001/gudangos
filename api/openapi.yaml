@@ -1096,6 +1096,58 @@ paths:
                 apply: { type: boolean, default: false }
       responses:
         '200': { description: Hasil analisa ABC }
+  /api/v1/notifications:
+    get:
+      tags: [notifikasi]
+      summary: Daftar notifikasi operasional
+      description: |
+        Notifikasi berasal dari pemindaian berkala: penyesuaian menunggu persetujuan,
+        penyesuaian menunggu >24 jam, dan stok di bawah titik pesan ulang.
+        Setiap kejadian punya `dedupe_key`, jadi pemindaian berulang tidak menggandakan.
+        Pengguna dengan lingkup gudang hanya melihat notifikasi gudangnya (plus notifikasi
+        tingkat tenant).
+      parameters:
+        - { in: query, name: unread, schema: { type: string, enum: ['true', 'false'] } }
+        - { in: query, name: kind, schema: { type: string, enum: [APPROVAL_PENDING, APPROVAL_AGING, LOW_STOCK] } }
+        - { in: query, name: limit, schema: { type: integer, default: 50 } }
+      responses:
+        '200': { description: 'data[] terurut belum dibaca lebih dulu' }
+  /api/v1/notifications/summary:
+    get:
+      tags: [notifikasi]
+      summary: Jumlah belum dibaca (untuk badge)
+      responses:
+        '200': { description: '{ unread, by_kind }' }
+  /api/v1/notifications/scan:
+    post:
+      tags: [notifikasi]
+      summary: Jalankan pemindaian sekarang (butuh settings.policy)
+      description: Dipakai penjadwal internal, tombol dashboard, dan pengujian. Mengembalikan ringkasan pembuatan notifikasi.
+      responses:
+        '200': { description: '{ created, skipped, sent, kinds }' }
+        '403': { description: Tanpa izin settings.policy }
+  /api/v1/notifications/{id}/read:
+    post:
+      tags: [notifikasi]
+      summary: Tandai satu notifikasi dibaca
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200': { description: '{ id, read: true }' }
+        '404': { description: Notifikasi tidak ada / di luar lingkup gudang }
+  /api/v1/notifications/read-all:
+    post:
+      tags: [notifikasi]
+      summary: Tandai semua notifikasi dibaca
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind: { type: string, description: 'batasi ke satu jenis (opsional)' }
+      responses:
+        '200': { description: '{ read } jumlah baris yang ditandai' }
   /api/v1/audit:
     get:
       tags: [audit]

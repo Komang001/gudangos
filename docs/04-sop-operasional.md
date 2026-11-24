@@ -113,7 +113,8 @@ Catat alasan perubahan di berita acara — melemahkan kontrol harus punya jejak.
 | 2 | Tugas menggantung dari hari sebelumnya | menu **Tugas & wave** |
 | 3 | Penyesuaian menunggu persetujuan | menu **Persetujuan** |
 | 4 | Lot mendekati kedaluwarsa | menu **Kedaluwarsa** |
-| 5 | Stok di bawah minimum | menu **Isi ulang** |
+| 5 | Stok di bawah minimum | menu **Isi ulang** + **notifikasi** |
+| 6 | Lonceng notifikasi (🔔) di bilah atas | angka 0 = tidak ada yang menunggu |
 
 Catat temuan di buku serah terima shift.
 
@@ -240,6 +241,24 @@ Keduanya butuh izin `inventory.adjust.approve` — operator tidak bisa melakukan
 4. Periksa matriks izin: pastikan operator tidak punya izin persetujuan.
 
 ---
+
+
+## C6. Menangani notifikasi (setiap hari, supervisor)
+
+Lonceng di bilah atas menunjukkan jumlah yang belum dibaca. Tiga jenis dan tindakannya:
+
+| Jenis | Arti | Tindakan |
+|---|---|---|
+| **Persetujuan** (`APPROVAL_PENDING`) | ada penyesuaian stok menunggu | buka **Persetujuan**, periksa alasan & selisih, setujui atau tolak. Jangan biarkan menggantung |
+| **Persetujuan terlambat** (`APPROVAL_AGING`, merah) | sudah > 24 jam menunggu | setujui/tolak hari itu juga; kalau data tidak jelas, tolak dengan alasan agar pengaju memperbaiki |
+| **Stok menipis** (`LOW_STOCK`) | qty ≤ titik pesan ulang | buat pesanan pembelian ke pemasok, atau jalankan **Isi ulang** bila stok ada di zona storage |
+
+Aturan pemakaiannya:
+
+1. **Tandai dibaca hanya setelah ditindaklanjuti**, bukan untuk menghilangkan angka. Badge adalah daftar kerja.
+2. Stok menipis dikirim **sekali per hari per barang** — kalau masih menipis besok, akan muncul lagi. Itu memang tujuannya.
+3. Notifikasi muncul juga di Telegram (ringkasan), tetapi **tindak lanjut tetap di dashboard** — Telegram hanya pemberitahu.
+4. Kalau lonceng ramai terus untuk barang yang sama, perbaiki **titik pesan ulang** barang itu (Master data → barang), jangan matikan notifikasinya.
 
 # BAGIAN D — KEJADIAN KHUSUS
 
@@ -399,6 +418,9 @@ node scripts/api-autostart.js --stop    # matikan API
 curl http://127.0.0.1:8080/health       # cek status: harus {"status":"ok","db":"up"}
 
 node scripts/check-api-contract.mjs     # pastikan kontrak API masih sinkron
+
+# jalankan pemindaian notifikasi sekarang (juga tersedia sebagai tombol di dashboard)
+curl -X POST -H "authorization: Bearer <token-admin>" http://127.0.0.1:8080/api/v1/notifications/scan
 ```
 
 Membuka database dengan tampilan (untuk investigasi):

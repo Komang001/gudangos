@@ -24,6 +24,8 @@ import { valuationRoutes } from './modules/valuation/routes.ts';
 import { auditRoutes } from './modules/audit/routes.ts';
 import { exportRoutes } from './modules/exports/routes.ts';
 import { adminRoutes } from './modules/admin/routes.ts';
+import { notificationRoutes } from './modules/notifications/routes.ts';
+import { startNotificationScheduler } from './modules/notifications/service.ts';
 import { startMaintenance } from './maintenance/backup.ts';
 import { staticRoutes } from './static.ts';
 
@@ -96,6 +98,7 @@ app.register(valuationRoutes);
 app.register(auditRoutes);
 app.register(exportRoutes);
 app.register(adminRoutes);
+app.register(notificationRoutes);
 
 // PWA operator: dilayani dari origin yang sama supaya tidak ada masalah CORS/preflight di lapangan.
 app.register(staticRoutes);
@@ -122,6 +125,7 @@ app
     // Penjadwal backup harian + bersih-bersih; hidup bersama API supaya tidak
     // bergantung pada Task Scheduler yang diblokir kebijakan mesin ini.
     startMaintenance();
+    startNotificationScheduler();
   })
   .catch((err) => {
     app.log.error(err);
