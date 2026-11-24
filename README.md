@@ -100,7 +100,10 @@ Akun ini tidak punya hak admin dan Task Scheduler diblokir kebijakan mesin (`Acc
 ```
 HKCU\Software\Microsoft\Windows\CurrentVersion\Run
   GudangOS-PostgreSQL = "C:\Windows\System32\wscript.exe" "C:\IndustrialProgrammer\gudangos\scripts\pg-autostart.vbs"
+  GudangOS-API        = "C:\Windows\System32\wscript.exe" "C:\IndustrialProgrammer\gudangos\scriptspi-autostart.vbs"
 ```
+
+Keduanya perlu terdaftar. Pernah terjadi: PostgreSQL hidup setelah laptop dinyalakan ulang, tetapi API tidak — dashboard jadi tidak bisa dibuka padahal datanya utuh. `api-autostart.vbs` menutup celah itu (idempoten: kalau port sudah melayani, launcher keluar sendiri).
 
 ```bash
 node scripts/pg-autostart.js           # nyalakan DB manual (idempoten, tanpa jendela)
