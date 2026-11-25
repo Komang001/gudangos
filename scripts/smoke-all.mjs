@@ -33,6 +33,7 @@ const suites = [
   ['smoke-masterdata', 'barang, zona, bin, import CSV, label barcode'],
   ['smoke-quarantine', 'karantina & pelepasan QC'],
   ['smoke-sessions', 'sesi & perangkat (token bisa dicabut)'],
+  ['smoke-charts', 'grafik Ringkasan: throughput & umur persetujuan'],
   ['smoke-notifications', 'notifikasi approval, eskalasi & stok menipis'],
   // Terakhir: skrip ini sengaja memicu throttle login, jadi jangan dijalankan
   // sebelum suite lain yang masih butuh login normal.

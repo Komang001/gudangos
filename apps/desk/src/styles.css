@@ -426,3 +426,58 @@ body {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- grafik (Ringkasan) ---------- */
+.chart { display: flex; flex-direction: column; gap: var(--sp-2); }
+.chart__legend {
+  display: flex; gap: var(--sp-4); flex-wrap: wrap; align-items: center;
+  font-size: var(--fs-sm); color: var(--muted);
+}
+.chart__legend strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.chart__legend-note { margin-left: auto; }
+.chart__dot {
+  display: inline-block; width: 9px; height: 9px; border-radius: 2px;
+  margin-right: var(--sp-1); vertical-align: middle;
+}
+.chart__dot--in { background: var(--info); }
+.chart__dot--out { background: var(--accent); }
+
+.chart__plot { display: flex; align-items: stretch; gap: 5px; height: 190px; }
+.chart__col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.chart__half { flex: 1 1 0; display: flex; }
+.chart__half--up { align-items: flex-end; }
+.chart__half--down { align-items: flex-start; }
+.chart__bar { width: 100%; min-height: 3px; }
+.chart__bar--in { background: var(--info); border-radius: 3px 3px 0 0; }
+.chart__bar--out { background: var(--accent); border-radius: 0 0 3px 3px; }
+.chart__zero { height: 1px; background: var(--line); }
+.chart__labels { display: flex; gap: 5px; }
+.chart__label {
+  flex: 1 1 0; min-width: 0; text-align: center;
+  font-size: var(--fs-xs); color: var(--muted);
+  white-space: nowrap; overflow: hidden;
+}
+.chart__axis {
+  display: flex; justify-content: space-between; gap: var(--sp-3);
+  font-size: var(--fs-xs); color: var(--muted); flex-wrap: wrap;
+}
+
+.hbars { display: flex; flex-direction: column; gap: var(--sp-2); }
+.hbar {
+  display: grid; grid-template-columns: 132px 1fr 56px;
+  gap: var(--sp-2); align-items: center; font-size: var(--fs-md);
+}
+.hbar--wide { grid-template-columns: 116px 1fr 56px; }
+.hbar__label { color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hbar__track { background: var(--line-soft); border-radius: var(--r-pill); height: 12px; overflow: hidden; }
+.hbar__fill { display: block; height: 100%; border-radius: var(--r-pill); min-width: 2px; }
+.hbar__fill--pos { background: var(--pos); }
+.hbar__fill--info { background: var(--info); }
+.hbar__fill--warn { background: var(--warn); }
+.hbar__fill--neg { background: var(--neg); }
+.hbar__value { text-align: right; color: var(--muted); }
+
+@media (max-width: 1100px) {
+  .chart__plot { height: 150px; }
+  .hbar { grid-template-columns: 104px 1fr 48px; }
+}

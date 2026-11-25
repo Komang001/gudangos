@@ -10,6 +10,7 @@ import { SessionsPage } from './SessionsPage';
 import { ReceivingPage } from './ReceivingPage';
 import { ValuationPage } from './ValuationPage';
 import { AuditPage } from './AuditPage';
+import { ApprovalAgingChart, ThroughputChart, TypeComposition } from './Charts';
 import { NotificationBell } from './NotificationBell';
 
 type Page = 'ringkasan' | 'terima' | 'nilai' | 'audit' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
@@ -359,12 +360,27 @@ type Kpi = {
   adjustments: { posted: number; qty_total: number };
 };
 
+type Throughput = {
+  site: { id: string; code: string; timezone: string };
+  days: { date: string; in_qty: number; out_qty: number; movements: number }[];
+  totals: { in_qty: number; out_qty: number; movements: number };
+  by_type: { movement_type: string; movements: number; qty: number }[];
+};
+
+type Aging = {
+  buckets: { bucket: string; label: string; count: number; oldest_hours: number | null }[];
+  pending_total: number;
+  oldest_hours: number | null;
+};
+
 function OverviewPage({ siteId, days }: Ctx) {
   const kpi = useLoad<Kpi>(() => api(`/api/v1/reports/efficiency?site_id=${siteId}&days=${days}`), [siteId, days]);
   const ledger = useLoad<{ data: { id: string; movement_type: string; sku: string; qty_delta: string; qty_after: string; location_code: string; occurred_at: string; actor: string | null }[] }>(
     () => api('/api/v1/inventory/ledger?limit=12'),
     [siteId],
   );
+  const arus = useLoad<Throughput>(() => api(`/api/v1/reports/throughput?site_id=${siteId}&days=14`), [siteId]);
+  const umur = useLoad<Aging>(() => api(`/api/v1/reports/approval-aging?site_id=${siteId}`), [siteId]);
 
   if (kpi.error) return <div className="error">{kpi.error}</div>;
   if (!kpi.data) return <div className="empty">Memuat KPI…</div>;
@@ -391,6 +407,29 @@ function OverviewPage({ siteId, days }: Ctx) {
           tone={k.accuracy.variance_pct !== null && k.accuracy.variance_pct > 5 ? 'warn' : 'ok'}
         />
         <KpiCard label="Backlog tugas" value={fmtNum(backlogTotal)} hint="terbuka + dikerjakan" tone={backlogTotal > 20 ? 'warn' : 'ok'} />
+      </div>
+
+      <Panel title="Pergerakan stok 14 hari">
+        {arus.error && <div className="error">{arus.error}</div>}
+        {!arus.data && !arus.error && <div className="empty">Memuat grafik…</div>}
+        {arus.data && <ThroughputChart days={arus.data.days} totals={arus.data.totals} />}
+      </Panel>
+
+      <div className="grid grid--2">
+        <Panel title="Umur persetujuan stok">
+          {umur.error && <div className="error">{umur.error}</div>}
+          {!umur.data && !umur.error && <div className="empty">Memuat…</div>}
+          {umur.data && (
+            <ApprovalAgingChart
+              buckets={umur.data.buckets}
+              pendingTotal={umur.data.pending_total}
+              oldestHours={umur.data.oldest_hours}
+            />
+          )}
+        </Panel>
+        <Panel title="Komposisi pergerakan">
+          {arus.data && <TypeComposition rows={arus.data.by_type} />}
+        </Panel>
       </div>
 
       <div className="grid grid--2">

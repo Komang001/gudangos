@@ -387,7 +387,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 16 suite berurutan
+node scripts/smoke-all.mjs                               # 17 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -465,6 +465,30 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 ```
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
+
+## Grafik Ringkasan (data dari ledger, bukan tabel ringkasan)
+
+Halaman Ringkasan menampilkan tiga hal yang sebelumnya harus disimpulkan sendiri:
+
+| Grafik | Pertanyaan yang dijawab | Sumber |
+|---|---|---|
+| **Pergerakan stok 14 hari** | gudang sedang sibuk masuk atau keluar? | `stock_ledger` per hari (zona waktu gudang) |
+| **Umur persetujuan stok** | ada keputusan yang menggantung terlalu lama? | `inventory_adjustment` status `PENDING` |
+| **Komposisi pergerakan** | kerja gudang sebenarnya pergi ke mana? | `stock_ledger` per `movement_type` |
+
+Keputusan yang dijaga:
+
+- **Angka grafik = isi ledger.** Masuk = `sum(qty_delta > 0)`, keluar = `sum(-qty_delta < 0)`; tidak ada
+  tabel ringkasan terpisah yang bisa menyimpang dari kenyataan.
+- **Hari dihitung menurut `site.timezone`**, jadi "hari ini" berarti hari kerja di gudang itu — bukan UTC.
+- **Hari tanpa pergerakan tetap muncul** (bernilai 0) lewat `generate_series`, sehingga garis waktu tidak bohong.
+- **Nilai 0 tidak digambar sebagai batang**: batang 2 px untuk nol terbaca sebagai "ada sedikit".
+- **Tanpa pustaka grafik** — batang CSS dengan token warna; bundel dashboard tetap ~262 kB.
+
+```bash
+node apps/api/scripts/smoke-charts.mjs                  # 28 asersi, termasuk cocokkan grafik vs ledger
+python apps/desk/scripts/ui-check-charts.py             # 14 kolom hari, 4 ember aging, tooltip & aria-label
+```
 
 ## Notifikasi operasional (yang tidak boleh menunggu dibuka)
 
@@ -632,8 +656,8 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **16 smoke test (343 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **13 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **17 smoke test (371 asersi)** |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **14 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 

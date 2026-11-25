@@ -165,3 +165,31 @@ ke layar pengguna. Itu untuk log.
 
 *Terakhir diperbarui bersama perubahan token di `apps/desk/src/styles.css` dan `apps/web/src/styles.css`.
 Kalau token berubah, dokumen ini ikut berubah dalam commit yang sama.*
+
+---
+
+## 11. Grafik
+
+Grafik dipakai hanya untuk menjawab pertanyaan tren — bukan menggantikan angka. Kalau sebuah
+angka penting untuk keputusan, angka itu **juga** harus tertulis sebagai teks.
+
+Aturan:
+
+1. **Tanpa pustaka grafik.** Batang CSS (`div`) atau SVG sebaris. Menambah dependensi grafik
+   (±100 kB) untuk dua grafik tidak sepadan. Ukuran bundel dashboard dijaga di bawah 300 kB.
+2. **Warna dari token saja**: batang "masuk" `--info`, "keluar" `--accent`, tingkat kegentingan
+   `--pos` → `--info` → `--warn` → `--neg`. Tidak ada hex langsung di komponen.
+3. **Nilai nol tidak digambar.** Batang setinggi 2 px untuk nilai 0 terbaca sebagai "ada sedikit",
+   dan itu menyesatkan. Hari kosong cukup ditandai garis nol + keterangan.
+4. **Setiap batang punya `title`** berisi tanggal dan angka, supaya angka pasti bisa dibaca
+   tanpa menebak dari tinggi.
+5. **Setiap grafik punya `aria-label`** yang merangkum total; elemen sumbu diberi `aria-hidden`.
+6. **Sumbu menyebut satuan** dan skalanya ("0 – 1.036 unit/hari"), bukan hanya garis tanpa angka.
+7. **Keadaan kosong ditulis**: "Tidak ada penyesuaian yang menunggu persetujuan", bukan kotak kosong.
+8. **Ember tetap lengkap** walau nol (mis. empat ember umur persetujuan) agar tinggi batang bisa
+   dibandingkan antar waktu tanpa bentuk grafik berubah.
+9. Tinggi plot 190 px (150 px di bawah 1100 px). Jangan membuat grafik lebih tinggi dari
+   satu layar laptop — supervisor harus bisa melihat KPI dan grafik tanpa menggulir jauh.
+
+Komponen yang ada: `ThroughputChart`, `ApprovalAgingChart`, `TypeComposition`
+(`apps/desk/src/Charts.tsx`), diuji oleh `apps/desk/scripts/ui-check-charts.py`.

@@ -1209,6 +1209,58 @@ paths:
       responses:
         '201': { description: '{ ok, file, size_bytes, tables, ms, removed[] }' }
         '409': { description: Backup lain sedang berjalan }
+  /api/v1/reports/throughput:
+    get:
+      tags: [laporan]
+      summary: Pergerakan stok per hari (data grafik Ringkasan)
+      description: |
+        Mengembalikan deret hari (termasuk hari tanpa pergerakan, bernilai 0) beserta
+        total masuk/keluar dan komposisi per jenis pergerakan.
+
+        Hari dihitung menurut **zona waktu gudang** (`site.timezone`), bukan UTC, supaya
+        "hari" berarti hari kerja di gudang itu. Angka masuk = `sum(qty_delta > 0)`,
+        keluar = `sum(-qty_delta < 0)` — sama dengan isi `stock_ledger`, bukan tabel ringkasan
+        terpisah yang bisa berbeda.
+      parameters:
+        - $ref: '#/components/parameters/SiteIdQuery'
+        - { in: query, name: days, schema: { type: integer, default: 14, minimum: 7, maximum: 90 } }
+      responses:
+        '200':
+          description: '{ site, days[], totals, by_type[] }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  site: { type: object }
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        in_qty: { type: number }
+                        out_qty: { type: number }
+                        movements: { type: integer }
+                  totals: { type: object }
+                  by_type: { type: array, items: { type: object } }
+        '400': { description: 'missing_site — site_id tidak dikirim' }
+        '404': { description: 'site_not_found' }
+        '403': { description: Tanpa izin report.read }
+  /api/v1/reports/approval-aging:
+    get:
+      tags: [laporan]
+      summary: Umur penyesuaian stok yang menunggu persetujuan
+      description: |
+        Empat ember umur (`lt2`, `h2_8`, `h8_24`, `gt24`) dihitung dari `created_at`
+        dokumen berstatus `PENDING`. Ember kosong tetap dikembalikan supaya bentuk
+        respons tidak berubah-ubah. `oldest_hours` adalah umur dokumen terlama.
+      parameters:
+        - $ref: '#/components/parameters/SiteIdQuery'
+      responses:
+        '200': { description: '{ buckets[], pending_total, oldest_hours }' }
+        '400': { description: 'missing_site' }
+        '403': { description: Tanpa izin report.read }
   /api/v1/reports/valuation:
     get:
       tags: [report]

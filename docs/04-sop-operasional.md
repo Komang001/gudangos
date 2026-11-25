@@ -115,6 +115,8 @@ Catat alasan perubahan di berita acara — melemahkan kontrol harus punya jejak.
 | 4 | Lot mendekati kedaluwarsa | menu **Kedaluwarsa** |
 | 5 | Stok di bawah minimum | menu **Isi ulang** + **notifikasi** |
 | 6 | Lonceng notifikasi (🔔) di bilah atas | angka 0 = tidak ada yang menunggu |
+| 7 | Grafik **Pergerakan stok 14 hari** | hari ini masuk/keluar wajar? ada hari kosong mencurigakan? |
+| 8 | Grafik **Umur persetujuan stok** | tidak ada batang di "lebih dari 24 jam" |
 
 Catat temuan di buku serah terima shift.
 
