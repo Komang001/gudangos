@@ -23,7 +23,8 @@ gudangos/
 │  ├─ 01-blueprint.md               positioning, modul, alur, UX, roadmap
 │  ├─ 02-data-model.md              ERD & invariant data
 │  ├─ 03-pengenalan-aplikasi.md     apa & untuk apa aplikasi ini (versi baca: .docx)
-│  └─ 04-sop-operasional.md         SOP harian per peran (versi baca: .docx)
+│  ├─ 04-sop-operasional.md         SOP harian per peran (versi baca: .docx)
+│  └─ 05-ui-standards.md            token, tata letak, tabel, pesan & checklist UI
 └─ .local/                          PostgreSQL portable + log (tidak di-commit)
 ```
 
@@ -632,7 +633,7 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
 | **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **16 smoke test (343 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **12 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **13 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 
