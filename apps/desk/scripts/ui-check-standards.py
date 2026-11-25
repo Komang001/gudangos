@@ -1,13 +1,22 @@
 #!/usr/bin/env python
-"""Bukti visual: header tabel menempel saat digulir + token warna konsisten."""
+"""Bukti visual + asersi standar UI: token, header tabel menempel, badge, lonceng."""
 import os
+import sys
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 ROOT = os.environ.get("API_BASE", "http://127.0.0.1:8080")
-OUT = Path(".local/screens/ui-standards").resolve()
+OUT = Path(os.environ.get("UI_OUT", ".local/screens/ui-standards")).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
+TRANSPARAN = ("rgba(0, 0, 0, 0)", "transparent")
+errors: list[str] = []
+
+
+def must(cond, label, extra=""):
+    print(("  ok   " if cond else "  FAIL ") + label, "" if cond else extra)
+    if not cond:
+        errors.append(label)
 
 with sync_playwright() as p:
     b = p.chromium.launch(headless=True)
@@ -27,21 +36,34 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1500)
     pg.screenshot(path=str(OUT / "01-stok-atas.png"))
 
-    # gulir 520px lalu pastikan thead masih terlihat di dalam viewport
-    pg.mouse.wheel(0, 520)
-    pg.wait_for_timeout(600)
-    box = pg.evaluate("""() => {
+    # gulir 600px; tabel di DB uji bisa pendek, jadi sticky dibuktikan lewat CSS
+    posisi = pg.evaluate("""() => {
       const th = document.querySelector('.table thead th');
       if (!th) return null;
-      const r = th.getBoundingClientRect();
       const cs = getComputedStyle(th);
-      return { top: Math.round(r.top), height: Math.round(r.height), pos: cs.position,
-               bg: cs.backgroundColor };
+      return { pos: cs.position, bg: cs.backgroundColor,
+               top: Math.round(th.getBoundingClientRect().top) };
     }""")
-    print("thead saat digulir:", box)
-    ok = box and box["pos"] == "sticky" and 0 <= box["top"] <= 120
-    print(("  ok   " if ok else "  FAIL ") + "header tabel menempel di atas saat halaman digulir")
-    pg.screenshot(path=str(OUT / "02-stok-digulir-header-menempel.png"))
+    must(posisi is not None, "halaman stok punya tabel", posisi)
+    must(bool(posisi) and posisi["pos"] == "sticky", "header tabel memakai position: sticky", posisi)
+    must(bool(posisi) and posisi["bg"] not in TRANSPARAN, "header tabel punya latar (tidak tembus)",
+         posisi["bg"] if posisi else None)
+
+    bisa_gulir = pg.evaluate(
+        "() => document.documentElement.scrollHeight > window.innerHeight + 240"
+    )
+    if bisa_gulir:
+        pg.mouse.wheel(0, 600)
+        pg.wait_for_timeout(500)
+        setelah = pg.evaluate(
+            "() => Math.round(document.querySelector('.table thead th').getBoundingClientRect().top)"
+        )
+        print("  thead setelah digulir, top =", setelah)
+        must(0 <= setelah <= 12, "header benar-benar menempel di tepi atas saat digulir", setelah)
+        pg.screenshot(path=str(OUT / "02-stok-digulir-header-menempel.png"))
+    else:
+        print("  catatan: tabel pendek (halaman tidak bisa digulir) — sticky dibuktikan lewat CSS")
+        pg.screenshot(path=str(OUT / "02-stok-header-sticky-css.png"))
 
     # token terbaca dari CSS yang benar-benar disajikan
     tokens = pg.evaluate("""() => {
@@ -51,7 +73,7 @@ with sync_playwright() as p:
     }""")
     print("token:", tokens)
     ada = all(t.split('=')[1] for t in tokens)
-    print(("  ok   " if ada else "  FAIL ") + "token desain tersedia di :root")
+    must(ada, "token desain tersedia di :root", tokens)
 
     # badge status memakai token (warna latar bukan transparan)
     pg.get_by_role("button", name="Pesanan").first.click()
@@ -63,8 +85,8 @@ with sync_playwright() as p:
       return { text: el.textContent.trim(), bg: cs.backgroundColor, color: cs.color };
     }""")
     print("badge:", badge)
-    print(("  ok   " if badge and badge["bg"] not in ("rgba(0, 0, 0, 0)", "transparent") else "  FAIL ")
-          + "badge status punya latar (token terpakai)")
+    must(bool(badge) and badge["bg"] not in TRANSPARAN,
+         "badge status punya latar (token terpakai)")
     pg.screenshot(path=str(OUT / "03-pesanan-badge.png"))
 
     # lonceng: latar tombol tidak transparan (bug var(--card) yang diperbaiki)
@@ -75,9 +97,16 @@ with sync_playwright() as p:
       return { bg: cs.backgroundColor, w: Math.round(el.getBoundingClientRect().width) };
     }""")
     print("lonceng:", bell)
-    print(("  ok   " if bell and bell["bg"] != "rgba(0, 0, 0, 0)" else "  FAIL ")
-          + "tombol lonceng punya latar panel")
+    must(bool(bell) and bell["bg"] not in TRANSPARAN, "tombol lonceng punya latar panel", bell)
 
     b.close()
-    print("error konsol:", errs[:5] if errs else "tidak ada")
-    print("screenshot:", OUT)
+
+must(not errs, "tidak ada error konsol", errs[:5])
+print("screenshot:", OUT)
+
+if errors:
+    print("\nMASALAH:")
+    for e in errors:
+        print(" -", e)
+    sys.exit(1)
+print("semua asersi lulus")
