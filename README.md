@@ -387,7 +387,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 17 suite berurutan
+node scripts/smoke-all.mjs                               # 18 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -465,6 +465,35 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 ```
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
+
+## Pencarian cepat (Ctrl+K) — kode dulu, menu belakangan
+
+Supervisor hafal `SPR-BRG-002` dan `SO-2026-000031`, tetapi tidak hafal kode itu ada di menu mana.
+Satu kotak menjawab keduanya:
+
+| Yang diketik | Yang terjadi |
+|---|---|
+| `audit` | daftar halaman tersaring, Enter membuka Jejak audit |
+| `SPR-BRG` | hasil **barang** + stok tersedia; Enter membuka Stok & lokasi **dengan saringan terisi** |
+| `DOCK` | hasil **lokasi/bin** + zonanya; Enter menyaring tabel stok ke bin itu |
+| `SO-2026-000031` | hasil **pesanan** (nomor persis selalu di posisi pertama) |
+| `RCV-2026-…` | hasil **penerimaan** |
+
+Cara kerjanya:
+
+- `GET /api/v1/search` mengembalikan maksud 5 hasil per jenis (barang, bin, pesanan, penerimaan).
+- **Izin dihormati di server**: pengguna tanpa `order.read` tidak pernah menerima nomor pesanan,
+  meskipun mengetik nomornya persis. Terbukti di `smoke-search.mjs` dengan mencabut izin di database.
+- **Wildcard diperlakukan sebagai teks**: mencari `%` tidak berubah menjadi "tampilkan semua".
+- Hasil memuat alasan (`9 PCS tersedia di gudang ini`, `Zona PCK`) supaya tidak perlu membuka
+  halaman untuk tahu apakah itu barang yang benar.
+- **Tanpa mouse**: `↑` `↓` `Enter` `Esc`. Kotak saring juga tersedia di halaman Stok, Pesanan,
+  dan Penerimaan untuk pemakaian biasa.
+
+```bash
+node apps/api/scripts/smoke-search.mjs           # 18 asersi
+python apps/desk/scripts/ui-check-palette.py     # Ctrl+K, Esc, Enter, panah, saringan terisi
+```
 
 ## Grafik Ringkasan (data dari ledger, bukan tabel ringkasan)
 
@@ -656,8 +685,8 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **17 smoke test (371 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **14 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **18 smoke test (389 asersi)** |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **15 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 

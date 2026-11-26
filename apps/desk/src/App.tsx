@@ -12,6 +12,7 @@ import { ValuationPage } from './ValuationPage';
 import { AuditPage } from './AuditPage';
 import { ApprovalAgingChart, ThroughputChart, TypeComposition } from './Charts';
 import { NotificationBell } from './NotificationBell';
+import { CommandPalette } from './CommandPalette';
 
 type Page = 'ringkasan' | 'terima' | 'nilai' | 'audit' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
 
@@ -33,6 +34,25 @@ const PAGE_TITLE: Record<Page, string> = {
   sessions: 'Sesi & perangkat',
   akses: 'Akses & peran (RBAC)',
 };
+
+const PALETTE_PAGES: { key: Page; label: string; hint?: string; perm?: string }[] = [
+  { key: 'ringkasan', label: 'Ringkasan operasi', hint: 'KPI, grafik 14 hari, mutasi terakhir' },
+  { key: 'stok', label: 'Stok & lokasi', hint: 'qty per SKU dan per bin' },
+  { key: 'tugas', label: 'Antrean tugas & wave', hint: 'tugas picking, putaway, isi ulang' },
+  { key: 'persetujuan', label: 'Persetujuan penyesuaian', hint: 'putuskan selisih stok' },
+  { key: 'pesanan', label: 'Pesanan keluar', hint: 'alokasi, picking, pengiriman' },
+  { key: 'terima', label: 'Penerimaan barang', hint: 'PO masuk, scan dock', perm: 'receipt.read' },
+  { key: 'master', label: 'Master data & onboarding', hint: 'barang, zona, bin, impor CSV', perm: 'item.read' },
+  { key: 'nilai', label: 'Nilai persediaan', hint: 'moving average & kerugian', perm: 'report.read' },
+  { key: 'isiulang', label: 'Isi ulang bin picking', hint: 'saran replenishment' },
+  { key: 'kedaluwarsa', label: 'Kedaluwarsa & FEFO', hint: 'lot mendekati tanggal' },
+  { key: 'slotting', label: 'Slotting ABC', hint: 'kelas barang per bin' },
+  { key: 'movement', label: 'Transfer & retur', hint: 'antar gudang, retur pelanggan', perm: 'inventory.read' },
+  { key: 'quarantine', label: 'Karantina & QC', hint: 'barang ditahan sampai lulus', perm: 'inventory.read' },
+  { key: 'audit', label: 'Jejak audit', hint: 'siapa melakukan apa', perm: 'audit.read' },
+  { key: 'sessions', label: 'Sesi & perangkat', hint: 'cabut token perangkat' },
+  { key: 'akses', label: 'Akses & peran', hint: 'RBAC: peran, izin, pengguna', perm: 'rbac.read' },
+];
 
 type Me = {
   user_id: string;
@@ -78,6 +98,22 @@ function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
 export default function App() {
   const [user, setUser] = useState<User | null>(getUser());
   const [page, setPage] = useState<Page>('ringkasan');
+  const [palette, setPalette] = useState(false);
+  const [focusKode, setFocusKode] = useState<string | null>(null);
+
+  // Ctrl+K / Cmd+K membuka pencarian cepat; Esc menutup (juga saat fokus di input)
+  useEffect(() => {
+    function onKey(ev: KeyboardEvent) {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        setPalette((v) => !v);
+      } else if (ev.key === 'Escape') {
+        setPalette(false);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const [siteId, setSiteId] = useState<string>('');
   const [days, setDays] = useState(30);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -191,6 +227,23 @@ export default function App() {
           )}
         </nav>
 
+        <CommandPalette
+          open={palette}
+          onClose={() => setPalette(false)}
+          siteId={siteId}
+          pages={PALETTE_PAGES.filter((p) => !p.perm || can(p.perm))}
+          onPickPage={(key) => {
+            setFocusKode(null);
+            setPage(key as Page);
+          }}
+          onPickHit={(type, kode) => {
+            setFocusKode(kode);
+            if (type === 'item' || type === 'location') setPage('stok');
+            else if (type === 'order') setPage('pesanan');
+            else if (type === 'receipt') setPage('terima');
+          }}
+        />
+
         <div className="sidebar__foot">
           <div className="who">
             <div className="who__name">{user.name}</div>
@@ -221,6 +274,14 @@ export default function App() {
             </div>
           </div>
           <div className="topbar__actions">
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm palette__trigger"
+              onClick={() => setPalette(true)}
+              title="Pencarian cepat (Ctrl+K)"
+            >
+              Cari <kbd>Ctrl K</kbd>
+            </button>
             <NotificationBell notify={notify} />
             <label className="field field--tight field--inline">
               <span>Periode</span>
@@ -239,18 +300,23 @@ export default function App() {
           {siteId && page === 'master' && (
             <MasterPage siteId={siteId} sites={sites.data?.data ?? []} can={can} notify={notify} />
           )}
-          {siteId && page === 'stok' && <StockPage {...ctx} />}
+          {siteId && page === 'stok' && <StockPage {...ctx} focus={focusKode} />}
           {siteId && page === 'tugas' && <TasksPage {...ctx} />}
           {siteId && page === 'persetujuan' && <ApprovalsPage {...ctx} />}
           {siteId && page === 'isiulang' && <ReplenishPage {...ctx} />}
           {siteId && page === 'kedaluwarsa' && <ExpiryPage {...ctx} />}
           {siteId && page === 'slotting' && <SlottingPage {...ctx} />}
           {siteId && page === 'terima' && (
-            <ReceivingPage siteId={siteId} notify={notify} canConfirm={can('receipt.confirm')} />
+            <ReceivingPage
+              siteId={siteId}
+              notify={notify}
+              canConfirm={can('receipt.confirm')}
+              focus={focusKode}
+            />
           )}
           {siteId && page === 'nilai' && <ValuationPage siteId={siteId} />}
           {page === 'audit' && <AuditPage notify={notify} />}
-          {siteId && page === 'pesanan' && <OrdersPage {...ctx} />}
+          {siteId && page === 'pesanan' && <OrdersPage {...ctx} focus={focusKode} />}
           {siteId && page === 'movement' && (
             <MovementPage siteId={siteId} sites={sites.data?.data ?? []} can={can} notify={notify} />
           )}
@@ -292,6 +358,7 @@ type Ctx = {
   notify: (kind: 'ok' | 'err', text: string) => void;
   refreshBadges: () => Promise<void>;
   can: (perm: string) => boolean;
+  focus?: string | null;
 };
 
 function LoginScreen({ onLogged }: { onLogged: (u: User) => void }) {
@@ -547,6 +614,7 @@ type StockRow = {
   qty_available: string;
   qty_reserved: string;
   bin_count: string;
+  bin_codes: string;
 };
 type SlotRow = {
   item_id: string;
@@ -561,12 +629,33 @@ type SlotRow = {
   sku: string;
 };
 
-function StockPage({ siteId }: Ctx) {
+function StockPage({ siteId, focus }: Ctx) {
   const stock = useLoad<{ data: StockRow[] }>(() => api(`/api/v1/inventory/available?site_id=${siteId}`), [siteId]);
   const slots = useLoad<{ data: SlotRow[] }>(() => api(`/api/v1/inventory/slots?site_id=${siteId}&limit=300`), [siteId]);
   const [openItem, setOpenItem] = useState<string | null>(null);
 
-  const rows = stock.data?.data ?? [];
+  const [cari, setCari] = useState('');
+  // kode dari command palette langsung menjadi isi kotak saring
+  useEffect(() => {
+    if (focus) {
+      setCari(focus);
+      const cocok = (stock.data?.data ?? []).find(
+        (r) => r.sku.toLowerCase() === focus.toLowerCase(),
+      );
+      if (cocok) setOpenItem(cocok.item_id);
+    }
+  }, [focus, stock.data]);
+
+  const semua = stock.data?.data ?? [];
+  const kata = cari.trim().toLowerCase();
+  const rows = kata
+    ? semua.filter(
+        (r) =>
+          r.sku.toLowerCase().includes(kata) ||
+          (r.name ?? '').toLowerCase().includes(kata) ||
+          (r.bin_codes ?? '').toLowerCase().includes(kata),
+      )
+    : semua;
   const detail = (slots.data?.data ?? []).filter((s) => s.item_id === openItem);
 
   return (
@@ -576,6 +665,13 @@ function StockPage({ siteId }: Ctx) {
         title="Stok per SKU"
         actions={
           <div className="row">
+            <input
+              className="filter"
+              placeholder="Saring SKU / nama / bin…"
+              value={cari}
+              onChange={(e) => setCari(e.target.value)}
+              aria-label="Saring stok"
+            />
             <span className="muted small">{rows.length} SKU</span>
             <button
               className="btn btn--ghost btn--sm"
@@ -1258,7 +1354,7 @@ function AccessSection({ notify, canManage }: { notify: (kind: 'ok' | 'err', tex
   );
 }
 
-function OrdersPage({ siteId, notify, can }: Ctx) {
+function OrdersPage({ siteId, notify, can, focus }: Ctx) {
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const orders = useLoad<{ data: OrderRow[] }>(() => api('/api/v1/orders?limit=100'), [siteId, version]);
@@ -1296,17 +1392,40 @@ function OrdersPage({ siteId, notify, can }: Ctx) {
     }
   }
 
-  const rows = orders.data?.data ?? [];
+  const [cari, setCari] = useState('');
+  useEffect(() => {
+    if (focus) setCari(focus);
+  }, [focus]);
+
+  const semua = orders.data?.data ?? [];
+  const kata = cari.trim().toLowerCase();
+  const rows = kata
+    ? semua.filter(
+        (o) =>
+          o.order_no.toLowerCase().includes(kata) ||
+          (o.customer ?? '').toLowerCase().includes(kata) ||
+          (o.channel ?? '').toLowerCase().includes(kata),
+      )
+    : semua;
   const adaBackorder = rows.filter((o) => Number(o.qty_backorder) > 0).length;
 
   return (
     <Panel
       title="Pesanan keluar"
       actions={
-        <span className="muted small">
-          {rows.length} pesanan
-          {adaBackorder > 0 ? ` · ${adaBackorder} punya sisa` : ''}
-        </span>
+        <div className="row">
+          <input
+            className="filter"
+            placeholder="Saring nomor / pelanggan…"
+            value={cari}
+            onChange={(e) => setCari(e.target.value)}
+            aria-label="Saring pesanan"
+          />
+          <span className="muted small">
+            {rows.length} pesanan
+            {adaBackorder > 0 ? ` · ${adaBackorder} punya sisa` : ''}
+          </span>
+        </div>
       }
     >
       {orders.error && <div className="error">{orders.error}</div>}

@@ -23,7 +23,11 @@ export async function inventoryRoutes(app: FastifyInstance) {
                              and ($2::uuid is null or b.site_id = $2::uuid)), 0)::numeric(18,4) as qty_reserved,
                 coalesce((select count(distinct b.location_id) from inventory_balance b
                            where b.item_id = i.id and b.qty > 0
-                             and ($2::uuid is null or b.site_id = $2::uuid)), 0) as bin_count
+                             and ($2::uuid is null or b.site_id = $2::uuid)), 0) as bin_count,
+                coalesce((select string_agg(distinct l.code, ', ' order by l.code)
+                            from inventory_balance b join location l on l.id = b.location_id
+                           where b.item_id = i.id and b.qty > 0
+                             and ($2::uuid is null or b.site_id = $2::uuid)), '') as bin_codes
            from item i
           where i.tenant_id = $1
             and ($3::uuid is null or i.id = $3::uuid)

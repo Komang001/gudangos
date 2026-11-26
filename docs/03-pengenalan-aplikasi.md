@@ -35,6 +35,7 @@ Ada dua antarmuka, satu database:
 | Stok habis baru ketahuan saat ada pesanan | Notifikasi `LOW_STOCK` saat qty ≤ titik pesan ulang |
 | Tidak tahu gudang sedang sibuk masuk atau keluar | Grafik **Pergerakan stok 14 hari** di Ringkasan (angka langsung dari ledger) |
 | Keputusan penyesuaian menggantung berhari-hari | Grafik **Umur persetujuan stok** dengan ember >24 jam ditandai merah |
+| Hafal kode SKU tapi tidak hafal letak menunya | **Ctrl+K** mencari barang, bin, pesanan, penerimaan sekaligus dan membuka halaman dengan saringan terisi |
 
 ---
 
@@ -154,7 +155,7 @@ Jujur di depan, supaya tidak salah harap:
 | Frontend | React 18 + Vite; PWA operator (service worker, offline) dan dashboard supervisor |
 | Satu origin | API menyajikan `/` (PWA) dan `/desk` (dashboard) — tanpa CORS, token tidak menyeberang domain |
 | Label barcode | Code128 dibuat di server (`bwip-js`), tanpa internet |
-| Uji otomatis | 17 suite smoke (371 asersi) + 16 pemeriksaan UI browser, dijalankan di CI setiap push |
+| Uji otomatis | 18 suite smoke (389 asersi) + 17 pemeriksaan UI browser, dijalankan di CI setiap push |
 
 **Akun demo** (ganti sebelum dipakai sungguhan):
 
@@ -191,9 +192,9 @@ Jujur di depan, supaya tidak salah harap:
 | Bukti | Hasil |
 |---|---|
 | Migrasi dari database kosong | 15 migrasi berjalan bersih |
-| Smoke test | 17 suite, 371 asersi — semua lulus |
-| Pemeriksaan UI (browser sungguhan) | 16 pemeriksaan, 0 error konsol |
-| Kontrak API | 94 path, sinkron dengan kode (diperiksa otomatis) |
+| Smoke test | 18 suite, 389 asersi — semua lulus |
+| Pemeriksaan UI (browser sungguhan) | 17 pemeriksaan, 0 error konsol |
+| Kontrak API | 95 path, sinkron dengan kode (diperiksa otomatis) |
 | CI | hijau di setiap push (kontrak, type-check, API+smoke, build+UI) |
 | Data contoh | 32 barang, 2 gudang, 284 baris ledger, 749 baris audit, nilai stok Rp 178 juta |
 

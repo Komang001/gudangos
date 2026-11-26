@@ -34,6 +34,7 @@ const suites = [
   ['smoke-quarantine', 'karantina & pelepasan QC'],
   ['smoke-sessions', 'sesi & perangkat (token bisa dicabut)'],
   ['smoke-charts', 'grafik Ringkasan: throughput & umur persetujuan'],
+  ['smoke-search', 'pencarian cepat: barang, bin, pesanan, penerimaan + izin'],
   ['smoke-notifications', 'notifikasi approval, eskalasi & stok menipis'],
   // Terakhir: skrip ini sengaja memicu throttle login, jadi jangan dijalankan
   // sebelum suite lain yang masih butuh login normal.

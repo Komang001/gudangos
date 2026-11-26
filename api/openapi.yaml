@@ -1209,6 +1209,50 @@ paths:
       responses:
         '201': { description: '{ ok, file, size_bytes, tables, ms, removed[] }' }
         '409': { description: Backup lain sedang berjalan }
+  /api/v1/search:
+    get:
+      tags: [pencarian]
+      summary: Pencarian cepat untuk command palette (Ctrl+K)
+      description: |
+        Mencari satu kata kunci ke empat jenis data sekaligus: barang, lokasi/bin,
+        pesanan, dan penerimaan — maksimal 5 hasil per jenis.
+
+        Setiap jenis hanya dikembalikan bila pengguna punya izinnya
+        (`item.read`, `inventory.read`, `order.read`, `receipt.read`), jadi hasil yang
+        tidak boleh dilihat tidak pernah keluar dari server.
+
+        Karakter wildcard SQL (`%`, `_`) diperlakukan sebagai teks biasa. Nomor dokumen
+        yang diketik persis selalu diletakkan paling atas.
+      parameters:
+        - { in: query, name: q, required: true, schema: { type: string, maxLength: 60 } }
+        - $ref: '#/components/parameters/SiteIdQuery'
+      responses:
+        '200':
+          description: '{ query, groups[], total } — groups kosong bila kata kosong/tidak ada yang cocok'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  query: { type: string }
+                  total: { type: integer }
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type: { type: string, enum: [item, location, order, receipt] }
+                        label: { type: string }
+                        items:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id: { type: string }
+                              code: { type: string }
+                              label: { type: string }
+                              hint: { type: string }
+        '400': { description: 'query_too_long — lebih dari 60 karakter' }
   /api/v1/reports/throughput:
     get:
       tags: [laporan]

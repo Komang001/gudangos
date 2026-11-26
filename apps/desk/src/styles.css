@@ -481,3 +481,99 @@ body {
   .chart__plot { height: 150px; }
   .hbar { grid-template-columns: 104px 1fr 48px; }
 }
+
+/* ---------- command palette (Ctrl+K) ---------- */
+.palette__trigger kbd {
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 1px 5px;
+  margin-left: var(--sp-1);
+  color: var(--muted);
+  background: var(--hover);
+}
+.palette__backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  z-index: var(--z-dropdown);
+}
+.palette {
+  width: min(680px, calc(100vw - 32px));
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.palette__input {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: var(--sp-3) var(--sp-4);
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  outline: none;
+}
+.palette__input::placeholder { color: var(--muted); }
+.palette__list { max-height: 52vh; overflow: auto; padding: var(--sp-1) 0; }
+.palette__group-label {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  padding: var(--sp-2) var(--sp-4) var(--sp-1);
+}
+.palette__row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 22px minmax(90px, auto) 1fr auto;
+  gap: var(--sp-2);
+  align-items: center;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 9px var(--sp-4);
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--ink);
+  cursor: pointer;
+}
+.palette__row--on { background: var(--accent-soft); }
+.palette__ikon { color: var(--muted); }
+.palette__code { font-weight: 600; font-variant-numeric: tabular-nums; }
+.palette__label { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette__hint { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.palette__empty { padding: var(--sp-3) var(--sp-4); color: var(--muted); font-size: var(--fs-md); }
+.palette__foot {
+  display: flex;
+  gap: var(--sp-4);
+  border-top: 1px solid var(--line);
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.palette__foot-note { margin-left: auto; }
+
+/* kotak saring di kepala tabel */
+.filter {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 6px 10px;
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--ink);
+  background: var(--panel);
+  min-width: 200px;
+}
+.filter::placeholder { color: var(--muted); }
+.filter:focus { outline: 2px solid var(--accent); outline-offset: 1px; }

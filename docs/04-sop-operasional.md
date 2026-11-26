@@ -201,6 +201,17 @@ Catat temuan di buku serah terima shift.
 
 # BAGIAN C — PROSES BERKALA
 
+## C0. Mencari sesuatu dengan cepat (Ctrl+K)
+
+Tekan **Ctrl+K** di dashboard. Satu kotak untuk dua kebutuhan:
+
+- **Butuh halaman**: ketik namanya (`audit`, `pesanan`, `sesi`) lalu Enter.
+- **Punya kodenya**: ketik SKU, kode bin, nomor pesanan, atau nomor penerimaan. Enter akan membawa
+  Anda ke halaman yang benar **dengan saringan sudah terisi** — tidak perlu mencari di tabel panjang.
+
+Hasil yang muncul mengikuti izin peran Anda; kalau nomor pesanan tidak muncul, berarti peran Anda
+memang tidak diberi `order.read`.
+
 ## C1. Transfer antar gudang
 
 **Di mana:** `/desk` → **Transfer & retur** → tab *Transfer*

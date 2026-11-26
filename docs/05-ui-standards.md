@@ -193,3 +193,27 @@ Aturan:
 
 Komponen yang ada: `ThroughputChart`, `ApprovalAgingChart`, `TypeComposition`
 (`apps/desk/src/Charts.tsx`), diuji oleh `apps/desk/scripts/ui-check-charts.py`.
+
+---
+
+## 12. Command palette (Ctrl+K)
+
+Palette menjawab satu masalah: pengguna hafal **kode**, tetapi tidak hafal **letak menunya**.
+Satu kotak, dua hasil: lompat ke halaman, atau cari kode lalu dibawa ke halaman yang tepat
+dengan saringan sudah terisi.
+
+Aturan:
+
+1. **Selalu bisa dipakai tanpa mouse**: `Ctrl+K`/`Cmd+K` membuka, `↑` `↓` memilih, `Enter` membuka,
+   `Esc` menutup. Klik juga harus bekerja — tetapi bukan satu-satunya jalan.
+2. **Fokus langsung ke kotak input** saat dibuka; jangan biarkan pengguna mencari kotak itu.
+3. **Hasil dikelompokkan dan dibatasi** (maksimal 5 per jenis). Daftar tanpa ujung lebih lambat
+   daripada mengetik lebih spesifik.
+4. **Pencarian ditunda** ±180 ms agar tidak menembak server tiap ketukan.
+5. **Hasil mengikuti izin**, dan penyaringan itu dilakukan **server** — bukan disembunyikan di UI.
+6. **Tanpa hasil jujur**: tampilkan `tidak ada yang cocok dengan "…"`, bukan kotak kosong.
+7. **Nomor dokumen persis di posisi pertama**, supaya menempelkan nomor pesanan langsung membuka
+   dokumen itu, bukan lima pesanan lain yang kebetulan berawalan sama.
+8. **Halaman tetap bisa dicari walau server tidak menjawab** — daftar halaman disaring di klien.
+9. Setelah memilih hasil, **halaman tujuan wajib menyorot hasilnya** (saringan terisi), bukan
+   sekadar berpindah halaman.

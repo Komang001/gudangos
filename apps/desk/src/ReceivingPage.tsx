@@ -42,13 +42,16 @@ export function ReceivingPage({
   siteId,
   notify,
   canConfirm,
+  focus,
 }: {
   siteId: string;
   notify: (kind: 'ok' | 'err', text: string) => void;
   canConfirm: boolean;
+  focus?: string | null;
 }) {
   const [version, setVersion] = useState(0);
   const [receipts, setReceipts] = useState<ReceiptRow[] | null>(null);
+  const [cari, setCari] = useState('');
   const [items, setItems] = useState<ItemOpt[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierOpt[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -62,6 +65,10 @@ export function ReceivingPage({
   const [poNo, setPoNo] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [lines, setLines] = useState<DraftLine[]>([{ item_id: '', qty: '', serials: '', unit_cost: '' }]);
+
+  useEffect(() => {
+    if (focus) setCari(focus);
+  }, [focus]);
 
   const reload = useCallback(async () => {
     try {
@@ -173,6 +180,15 @@ export function ReceivingPage({
   if (error) return <div className="error">{error}</div>;
   if (receipts === null) return <div className="empty">Memuat penerimaan…</div>;
 
+  const kata = cari.trim().toLowerCase();
+  const daftar = receipts ?? [];
+  const tersaring = daftar.filter(
+    (r) =>
+      !kata ||
+      (r.receipt_no ?? '').toLowerCase().includes(kata) ||
+      (r.supplier ?? '').toLowerCase().includes(kata),
+  );
+
   return (
     <div className="stack">
       <div className="card">
@@ -272,7 +288,20 @@ export function ReceivingPage({
       <div className="card">
         <div className="card__head">
           <h2>Dokumen penerimaan</h2>
-          <span className="muted small">{receipts.length} dokumen</span>
+          <div className="row">
+            <input
+              className="filter"
+              placeholder="Saring nomor / pemasok…"
+              value={cari}
+              onChange={(e) => setCari(e.target.value)}
+              aria-label="Saring penerimaan"
+            />
+            <span className="muted small">
+              {tersaring.length === daftar.length
+                ? `${daftar.length} dokumen`
+                : `${tersaring.length} dari ${daftar.length} dokumen`}
+            </span>
+          </div>
         </div>
         <table className="table table--compact">
           <thead>
@@ -286,7 +315,7 @@ export function ReceivingPage({
             </tr>
           </thead>
           <tbody>
-            {receipts.map((r) => (
+            {tersaring.map((r) => (
               <tr key={r.id} className={openId === r.id ? 'row--on' : ''}>
                 <td className="mono">{r.receipt_no}</td>
                 <td>
