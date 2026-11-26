@@ -16,6 +16,7 @@ import {
 } from './api';
 import { enqueue, flushQueue, listQueue, newTxnId, queueSize, removeMany, type QueuedOp } from './offline';
 import { ScanField } from './ScanField';
+import { temaAwal, terapkanTema, type Tema } from './theme';
 
 type Screen =
   | { name: 'tasks' }
@@ -36,6 +37,10 @@ const TYPE_LABEL: Record<string, string> = {
 export default function App() {
   const [user, setUser] = useState<User | null>(getUser());
   const [screen, setScreen] = useState<Screen>({ name: 'tasks' });
+  const [tema, setTema] = useState<Tema>(() => temaAwal());
+  useEffect(() => {
+    terapkanTema(tema);
+  }, [tema]);
   const [online, setOnline] = useState(navigator.onLine);
   const [pending, setPending] = useState(0);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -123,8 +128,19 @@ export default function App() {
           <div className="topbar__hi">Halo, {user.name.split(' ')[0]}</div>
           <div className="topbar__sub">{online ? 'Tersambung' : 'Mode offline'}</div>
         </div>
-        <div className={`pill ${online ? 'pill--ok' : 'pill--warn'}`}>
-          {pending > 0 ? `${pending} antre` : online ? 'Online' : 'Offline'}
+        <div className="topbar__aksi">
+          <button
+            type="button"
+            className="tema"
+            onClick={() => setTema(tema === 'gelap' ? 'terang' : 'gelap')}
+            aria-pressed={tema === 'gelap'}
+            aria-label={tema === 'gelap' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
+          >
+            {tema === 'gelap' ? '☾' : '☀'}
+          </button>
+          <div className={`pill ${online ? 'pill--ok' : 'pill--warn'}`}>
+            {pending > 0 ? `${pending} antre` : online ? 'Online' : 'Offline'}
+          </div>
         </div>
       </header>
 

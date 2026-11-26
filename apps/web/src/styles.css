@@ -32,8 +32,13 @@
   --fs-sm: 12px;
   --fs-md: 13px;
   --fs-body: 14px;
+  --on-accent: #ffffff;
   --radius: 16px;
   --r-sm: 8px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
   --r-pill: 999px;
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.06);
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -192,7 +197,7 @@ body {
   min-height: 52px;
 }
 .btn:disabled { opacity: 0.6; }
-.btn--primary { background: var(--accent); color: #fff; }
+.btn--primary { background: var(--accent); color: var(--on-accent); }
 .btn--ghost { background: transparent; border: 1px solid var(--line); color: var(--muted); }
 .btn--warn { background: var(--warn-soft); color: #78350f; }
 .btn--danger { background: var(--danger-soft); color: var(--danger); }
@@ -375,3 +380,49 @@ body {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+
+/* ---------- tema gelap (PWA) ----------
+   Sama dengan dashboard: menukar nilai token, bukan menambal komponen.
+   Berguna untuk shift malam — layar ponsel tidak menyilaukan di gudang gelap. */
+:root[data-tema='gelap'] {
+  --bg: #0b1220;
+  --card: #121a2a;
+  --panel: #121a2a;
+  --ink: #e6edf7;
+  --muted: #93a4bd;
+  --line: #223047;
+  --accent: #2dd4bf;
+  --accent-soft: #0d3b37;
+  --on-accent: #04211e;
+  --warn: #fbbf24;
+  --warn-soft: #3a2a10;
+  --warn-ink: #fcd34d;
+  --danger: #f87171;
+  --danger-soft: #3a1414;
+  --neg: #f87171;
+  --neg-ink: #fca5a5;
+  --ok: #4ade80;
+  --pos: #4ade80;
+  --pos-soft: #10331f;
+  --pos-ink: #86efac;
+  --info: #7dd3fc;
+  --info-soft: #10283c;
+  --neutral-soft: #1e293b;
+  --neutral-ink: #cbd5e1;
+  --violet-soft: #241a3f;
+  --violet-ink: #c4b5fd;
+  --sky-soft: #0c2b3f;
+  --sky-ink: #7dd3fc;
+  --hover: #16202f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* tombol tema (PWA) */
+.topbar__aksi { display: flex; align-items: center; gap: var(--sp-2); }
+.tema {
+  width: 34px; height: 34px; border-radius: var(--r-sm);
+  border: 1px solid var(--line); background: var(--card);
+  color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer;
+}
+.tema:hover { color: var(--ink); }

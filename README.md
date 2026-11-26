@@ -466,6 +466,23 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
 
+## Tema gelap (shift malam)
+
+Tombol ☀/☾ di bilah atas menukar tema; pilihan disimpan di `localStorage['gudangos.tema']` dan
+dipakai bersama oleh dashboard dan PWA (keduanya satu origin).
+
+- **Tanpa kilatan putih**: skrip kecil di `index.html` menulis `data-tema` sebelum React dimuat.
+- **Hanya token yang berubah** — tidak ada komponen yang ditambal, jadi tema baru otomatis berlaku
+  untuk halaman yang ditambahkan kemudian.
+- **Kontras diukur, bukan dikira**: `ui-check-theme.py` menghitung rasio kontras di browser
+  (teks utama ≥ 7:1, sekunder ≥ 4,5:1) dan menolak `select`/`input` yang masih berlatar putih.
+- Kebenaran ini ditemukan justru karena tesnya ada: dropdown "30 hari" sempat tampil putih
+  dengan teks terang di tema gelap, dan sekarang diperiksa otomatis setiap push.
+
+```bash
+python apps/desk/scripts/ui-check-theme.py     # 19 asersi termasuk kontras & kontrol formulir
+```
+
 ## Pencarian cepat (Ctrl+K) — kode dulu, menu belakangan
 
 Supervisor hafal `SPR-BRG-002` dan `SO-2026-000031`, tetapi tidak hafal kode itu ada di menu mana.
@@ -686,7 +703,7 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
 | **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **18 smoke test (389 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **15 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **16 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 

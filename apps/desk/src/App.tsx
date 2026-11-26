@@ -13,6 +13,7 @@ import { AuditPage } from './AuditPage';
 import { ApprovalAgingChart, ThroughputChart, TypeComposition } from './Charts';
 import { NotificationBell } from './NotificationBell';
 import { CommandPalette } from './CommandPalette';
+import { temaAwal, terapkanTema, type Tema } from './theme';
 
 type Page = 'ringkasan' | 'terima' | 'nilai' | 'audit' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
 
@@ -100,6 +101,11 @@ export default function App() {
   const [page, setPage] = useState<Page>('ringkasan');
   const [palette, setPalette] = useState(false);
   const [focusKode, setFocusKode] = useState<string | null>(null);
+  const [tema, setTema] = useState<Tema>(() => temaAwal());
+
+  useEffect(() => {
+    terapkanTema(tema);
+  }, [tema]);
 
   // Ctrl+K / Cmd+K membuka pencarian cepat; Esc menutup (juga saat fokus di input)
   useEffect(() => {
@@ -274,6 +280,16 @@ export default function App() {
             </div>
           </div>
           <div className="topbar__actions">
+            <button
+              type="button"
+              className="tema"
+              onClick={() => setTema(tema === 'gelap' ? 'terang' : 'gelap')}
+              aria-pressed={tema === 'gelap'}
+              aria-label={tema === 'gelap' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
+              title={tema === 'gelap' ? 'Tema gelap aktif — klik untuk terang' : 'Tema terang aktif — klik untuk gelap'}
+            >
+              {tema === 'gelap' ? '☾' : '☀'}
+            </button>
             <button
               type="button"
               className="btn btn--ghost btn--sm palette__trigger"

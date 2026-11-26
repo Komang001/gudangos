@@ -34,6 +34,8 @@
   --neutral-soft: #e2e8f0;
   --neutral-ink: #334155;
   --accent-deep: #115e59;
+  --on-accent: #ffffff;
+  --nav-active: #115e59;
   --toast-ok-bg: #052e2b;
   --toast-err-bg: #450a0a;
   --warn-bright: #f59e0b;
@@ -130,9 +132,9 @@ body {
   border: 1px solid var(--line);
   padding: 7px 10px;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--ink);
-  background: #fff;
+  background: var(--panel);
 }
 .sidebar .field select { background: var(--sidebar-2); color: #e2e8f0; border-color: var(--sidebar-line); }
 .field input:focus, .field select:focus, .input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -146,7 +148,7 @@ body {
   font: inherit; font-size: 13px; text-align: left; cursor: pointer;
 }
 .nav__item:hover { background: var(--sidebar-2); color: #fff; }
-.nav__item--on { background: var(--accent-deep); color: #fff; font-weight: 700; }
+.nav__item--on { background: var(--nav-active); color: #fff; font-weight: 700; }
 .nav__badge {
   background: var(--warn-bright); color: var(--warn-bright-ink);
   font-size: var(--fs-xs); font-weight: 800;
@@ -268,7 +270,7 @@ body {
   font: inherit; font-size: var(--fs-md); font-weight: 600; cursor: pointer;
   background: var(--neutral-soft); color: var(--ink);
 }
-.btn--primary { background: var(--accent); color: #fff; }
+.btn--primary { background: var(--accent); color: var(--on-accent); }
 .btn--primary:hover { background: var(--accent-strong); }
 .btn--ghost { background: var(--panel); border-color: var(--line); color: var(--muted); }
 .btn--sm { padding: 6px 10px; font-size: 12px; }
@@ -577,3 +579,77 @@ body {
 }
 .filter::placeholder { color: var(--muted); }
 .filter:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+
+/* ---------- tema gelap ----------
+   Semua warna berasal dari token, jadi tema cukup menukar nilai token.
+   Kontras teks utama terhadap panel dijaga >= 7:1 (lihat ui-check-theme.py). */
+:root[data-tema='gelap'] {
+  --bg: #0b1220;
+  --panel: #121a2a;
+  --card: var(--panel);
+  --ink: #e6edf7;
+  --muted: #93a4bd;
+  --line: #223047;
+  --line-soft: #1a2434;
+  --hover: #16202f;
+
+  --accent: #2dd4bf;
+  --accent-strong: #14b8a6;
+  --accent-soft: #0d3b37;
+  --on-accent: #04211e;
+  --accent-deep: #0d3b37;
+  --nav-active: #0f766e;
+
+  --sidebar: #080e18;
+  --sidebar-2: #131c29;
+  --sidebar-line: #1f2a3a;
+  --sidebar-ink: #c7d3e3;
+  --sidebar-muted: #8fa1bb;
+
+  --pos: #4ade80;
+  --pos-soft: #10331f;
+  --pos-ink: #86efac;
+  --neg: #f87171;
+  --neg-soft: #3a1414;
+  --neg-ink: #fca5a5;
+  --warn: #fbbf24;
+  --warn-soft: #3a2a10;
+  --warn-ink: #fcd34d;
+  --info: #7dd3fc;
+  --info-soft: #10283c;
+  --neutral-soft: #1e293b;
+  --neutral-ink: #cbd5e1;
+  --violet-soft: #241a3f;
+  --violet-ink: #c4b5fd;
+  --sky-soft: #0c2b3f;
+  --sky-ink: #7dd3fc;
+
+  --toast-ok-bg: #052e2b;
+  --toast-err-bg: #3f1414;
+  --warn-bright: #fbbf24;
+  --warn-bright-ink: #2a1a04;
+
+  --shadow-1: 0 10px 24px rgba(0, 0, 0, 0.45);
+  --shadow-2: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+:root[data-tema='gelap'] .brand__dot {
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.12);
+}
+:root[data-tema='gelap'] .table thead th { box-shadow: inset 0 -1px 0 var(--line); }
+:root[data-tema='gelap'] .palette__backdrop { background: rgba(2, 6, 14, 0.7); }
+:root[data-tema='gelap'] .chart__bar--out { background: var(--accent-strong); }
+
+/* tombol tema di bilah atas */
+.tema {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+.tema:hover { color: var(--ink); }

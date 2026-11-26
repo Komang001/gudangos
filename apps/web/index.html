@@ -11,6 +11,16 @@
     <title>GudangOS · Operator</title>
   </head>
   <body>
+    <script>
+      // tema dibaca sebelum React dimuat supaya tidak ada kilatan putih di mode gelap
+      try {
+        var t = localStorage.getItem('gudangos.tema');
+        if (t !== 'gelap' && t !== 'terang') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'gelap' : 'terang';
+        }
+        document.documentElement.dataset.tema = t;
+      } catch (e) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

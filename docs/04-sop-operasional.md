@@ -201,6 +201,17 @@ Catat temuan di buku serah terima shift.
 
 # BAGIAN C — PROSES BERKALA
 
+## C0a. Tema gelap untuk shift malam
+
+Klik ikon ☀/☾ di kanan atas dashboard (atau di header aplikasi operator). Pilihan tersimpan per
+perangkat, jadi tidak mengganggu rekan yang bertugas pagi.
+
+Yang perlu diingat:
+
+- Tema tidak mengubah isi maupun izin — hanya warna.
+- Kalau layar terasa terlalu gelap saat mengecek label fisik, kembali ke tema terang: kontras teks
+  di kedua tema sudah diuji, tetapi mata orang berbeda-beda.
+
 ## C0. Mencari sesuatu dengan cepat (Ctrl+K)
 
 Tekan **Ctrl+K** di dashboard. Satu kotak untuk dua kebutuhan:

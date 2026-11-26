@@ -217,3 +217,29 @@ Aturan:
 8. **Halaman tetap bisa dicari walau server tidak menjawab** — daftar halaman disaring di klien.
 9. Setelah memilih hasil, **halaman tujuan wajib menyorot hasilnya** (saringan terisi), bukan
    sekadar berpindah halaman.
+
+---
+
+## 13. Tema gelap
+
+Tema gelap bukan hiasan: shift malam di gudang gelap, dan layar putih menyilaukan operator.
+Karena semua warna sudah berupa token, tema **hanya menukar nilai token** — tidak ada komponen
+yang boleh tahu tema sedang apa.
+
+Aturan:
+
+1. **Satu blok `:root[data-tema='gelap']`** per aplikasi (`apps/desk`, `apps/web`). Tidak ada
+   `@media (prefers-color-scheme)` yang menimpa komponen satu per satu.
+2. **Terapkan sebelum React menggambar.** Skrip kecil di `index.html` membaca `localStorage`
+   lalu menulis `data-tema` di `<html>`. Tanpa ini muncul kilatan putih (FOUC) di setiap muat ulang.
+3. **Hormati sistem saat pertama dibuka** (`prefers-color-scheme`), lalu simpan pilihan pengguna.
+4. **Kontras minimum**: teks utama vs panel **≥ 7:1**, teks sekunder **≥ 4,5:1**.
+   Diukur di browser sungguhan (`ui-check-theme.py`), bukan diperkirakan dari palet.
+5. **Kontrol formulir ikut diperiksa.** Kesalahan paling mudah terjadi di sini: `select`/`input`
+   yang dulu ditulis `background: #fff` menjadi putih dengan teks terang. Semua kontrol wajib
+   memakai `var(--panel)`.
+6. **Warna status berubah nada, bukan arti**: hijau tetap berarti aman, merah tetap berarti gagal;
+   hanya kecerahannya yang disesuaikan (`--pos-soft`/`--pos-ink`).
+7. **Warna grafik** tetap dari token; batang "keluar" memakai `--accent-strong` agar tetap terbaca
+   di atas panel gelap.
+8. **Tema tidak boleh mengubah tata letak.** Kalau ada elemen bergeser saat tema diganti, itu bug.

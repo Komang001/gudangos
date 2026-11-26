@@ -204,12 +204,12 @@ jobs:
       - name: Siapkan stok untuk uji UI (fixture idempoten)
         run: node apps/api/scripts/seed-stock.mjs
 
-      - name: UI check dashboard (15 halaman)
+      - name: UI check dashboard (16 halaman)
         env:
           PSQL_BIN: psql
         run: |
           set -euo pipefail
-          for s in ui-check ui-check-rbac ui-check-users ui-check-master ui-check-movement ui-check-quarantine ui-check-sessions ui-check-partial ui-check-receiving ui-check-valuation ui-check-audit ui-check-notifications ui-check-standards ui-check-charts ui-check-palette; do
+          for s in ui-check ui-check-rbac ui-check-users ui-check-master ui-check-movement ui-check-quarantine ui-check-sessions ui-check-partial ui-check-receiving ui-check-valuation ui-check-audit ui-check-notifications ui-check-standards ui-check-charts ui-check-palette ui-check-theme; do
             echo "── $s"
             python "apps/desk/scripts/$s.py"
           done
