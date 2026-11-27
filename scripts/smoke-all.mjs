@@ -35,6 +35,7 @@ const suites = [
   ['smoke-sessions', 'sesi & perangkat (token bisa dicabut)'],
   ['smoke-charts', 'grafik Ringkasan: throughput & umur persetujuan'],
   ['smoke-search', 'pencarian cepat: barang, bin, pesanan, penerimaan + izin'],
+  ['smoke-auth-perf', 'hashing password paralel (login tidak memblokir API)'],
   ['smoke-notifications', 'notifikasi approval, eskalasi & stok menipis'],
   // Terakhir: skrip ini sengaja memicu throttle login, jadi jangan dijalankan
   // sebelum suite lain yang masih butuh login normal.

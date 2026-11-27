@@ -387,7 +387,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 18 suite berurutan
+node scripts/smoke-all.mjs                               # 19 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -465,6 +465,55 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 ```
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
+
+## Uji beban (angka, bukan dugaan)
+
+`scripts/load-test.mjs` mengukur endpoint yang benar-benar dipakai supervisor, bukan benchmark
+sintetis. Hasil pada laptop pengembangan (PostgreSQL + API di mesin yang sama, 8 detik per fase):
+
+| Endpoint | c=10 rps | c=10 p95 | c=25 rps | c=25 p95 |
+|---|---|---|---|---|
+| `GET /health` | 1.171 | 12 ms | 1.397 | 29 ms |
+| `GET /inventory/available` | 460 | 28 ms | 476 | 68 ms |
+| `GET /reports/throughput` | 400 | 30 ms | 394 | 73 ms |
+| `GET /search` | 342 | 40 ms | 350 | 86 ms |
+| `POST /auth/login` | **49,8** | 243 ms | 47,7 | 714 ms |
+
+Artinya: **±25 supervisor bisa memakai dashboard bersamaan** dengan p95 di bawah 100 ms untuk
+semua pembacaan. Yang membatasi skala berikutnya bukan CPU, tapi `max` pool koneksi (10) — dinaikkan
+lewat konfigurasi, bukan arsitektur.
+
+### Temuan: login memblokir seluruh API
+
+Versi pertama memakai `crypto.scryptSync`. Satu login memblokir event loop ±130 ms, sehingga:
+
+- 10 login bersamaan: **1.296 ms** (7,5 login/detik), p95 **1.552 ms**;
+- selama itu `/health` ikut tertahan hingga **543 ms** — artinya scan operator juga berhenti.
+
+Perbaikannya: `crypto.scrypt` asinkron (berjalan di thread pool libuv) + `UV_THREADPOOL_SIZE=8`
+di skrip autostart dan CI. Hasil: **10 login bersamaan 387 ms**, `/health` tetap 3–20 ms.
+Format hash tidak berubah (`scrypt$salt$hash`), jadi pengguna lama tetap bisa masuk.
+
+Supaya tidak kembali, ada tes yang tidak bergantung kecepatan mesin — membandingkan 6 login
+berurutan dengan 6 login bersamaan:
+
+```bash
+node apps/api/scripts/smoke-auth-perf.mjs
+# 6 login berurutan: 841 ms
+# 6 login bersamaan: 233 ms (rasio 0,28)   <- hashing sinkron akan memberi rasio ~1,0
+```
+
+### Rebutan nomor dokumen
+
+20 permintaan penyesuaian bersamaan: **20/20 berhasil, 20 nomor unik, tanpa celah, 0 galat** dalam
+149 ms. `nextDocNumber` memakai `update ... returning` (atomic), jadi nomor tidak pernah kembar
+walau dokumen dibuat serentak.
+
+```bash
+API_BASE=http://127.0.0.1:8090 CONCURRENCY=10,25 DURATION=8 node scripts/load-test.mjs
+```
+
+Jalankan terhadap **database uji** — fase terakhir membuat lalu menolak 20 dokumen penyesuaian.
 
 ## Tema gelap (shift malam)
 
@@ -702,7 +751,7 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **18 smoke test (389 asersi)** |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **19 smoke test (393 asersi)** |
 | **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **16 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:

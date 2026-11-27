@@ -29,7 +29,7 @@ export async function identityRoutes(app: FastifyInstance) {
            from app_user where lower(email) = lower($1) limit 1`,
         [body.email],
       );
-      if (!user || !verifyPassword(body.password, user.password_hash)) {
+      if (!user || !(await verifyPassword(body.password, user.password_hash))) {
         await recordLoginAttempt(body.email, req.ip ?? null, false, 'invalid_credentials');
         throw new HttpError(401, 'Email atau password salah', 'invalid_credentials');
       }

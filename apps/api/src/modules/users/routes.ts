@@ -126,7 +126,7 @@ export async function userRoutes(app: FastifyInstance) {
            values ($1, lower($2), $3, $4, $5::user_status, $6, $7)
            returning id::text`,
           [
-            ctx.tid, body.email, body.full_name, hashPassword(body.password),
+            ctx.tid, body.email, body.full_name, await hashPassword(body.password),
             body.status, body.must_change_password, ctx.sub,
           ],
         );
@@ -248,7 +248,7 @@ export async function userRoutes(app: FastifyInstance) {
               set password_hash = $3, must_change_password = true,
                   password_changed_at = now(), updated_at = now(), updated_by = $4
             where id = $1 and tenant_id = $2`,
-          [id, ctx.tid, hashPassword(body.password), ctx.sub],
+          [id, ctx.tid, await hashPassword(body.password), ctx.sub],
         );
         await c.query(
           `insert into audit_log (tenant_id, actor_user_id, action, entity_type, entity_id, ip_address)
@@ -277,7 +277,7 @@ export async function userRoutes(app: FastifyInstance) {
         [ctx.sub],
       );
       if (!me) throw new HttpError(404, 'Pengguna tidak ditemukan', 'not_found');
-      if (!verifyPassword(body.current_password, me.password_hash)) {
+      if (!(await verifyPassword(body.current_password, me.password_hash))) {
         throw new HttpError(403, 'Password lama salah', 'wrong_password');
       }
       assertPasswordOk(body.new_password, me.email);
@@ -288,7 +288,7 @@ export async function userRoutes(app: FastifyInstance) {
               set password_hash = $2, must_change_password = false,
                   password_changed_at = now(), updated_at = now()
             where id = $1`,
-          [ctx.sub, hashPassword(body.new_password)],
+          [ctx.sub, await hashPassword(body.new_password)],
         );
         await c.query(
           `insert into audit_log (tenant_id, actor_user_id, action, entity_type, entity_id, ip_address)

@@ -96,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           cd apps/api
-          node src/server.ts > "$RUNNER_TEMP/api.log" 2>&1 &
+          UV_THREADPOOL_SIZE=8 node src/server.ts > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:8080/health > /dev/null 2>&1; then
               echo "API siap di http://127.0.0.1:8080"
@@ -106,7 +106,7 @@ jobs:
           done
           echo "API gagal start"; tail -50 "$RUNNER_TEMP/api.log"; exit 1
 
-      - name: Smoke test (18 suite, 389 asersi, database kosong)
+      - name: Smoke test (19 suite, 393 asersi, database kosong)
         run: node scripts/smoke-all.mjs
 
       - name: Diagnosa saat gagal (tanpa mengubah data lagi)
@@ -192,7 +192,7 @@ jobs:
         run: |
           set -euo pipefail
           cd apps/api
-          node src/server.ts > "$RUNNER_TEMP/api.log" 2>&1 &
+          UV_THREADPOOL_SIZE=8 node src/server.ts > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:8080/health > /dev/null 2>&1; then
               echo "API siap"; exit 0

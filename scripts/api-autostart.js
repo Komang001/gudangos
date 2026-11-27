@@ -87,6 +87,12 @@ const child = spawn(process.execPath, ['--env-file=.env', 'src/server.ts'], {
   detached: true,
   windowsHide: true,
   stdio: ['ignore', out, out],
+  env: {
+    ...process.env,
+    // scrypt berjalan di thread pool (libuv). Bawaan 4 thread membuat login
+    // saat shift mulai saling mengantre; 8 cukup untuk 30 operator.
+    UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE ?? '8',
+  },
 });
 child.unref();
 
