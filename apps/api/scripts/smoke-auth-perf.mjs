@@ -52,7 +52,7 @@ async function waktu(fn) {
 const pemanasan = await login('warm');
 check('login pemanasan berhasil', pemanasan === 200, pemanasan);
 
-const N = 6;
+const N = 8;
 const sekuensial = await waktu(async () => {
   for (let i = 0; i < N; i += 1) await login(`s${i}`);
 });
@@ -65,7 +65,10 @@ const rasio = bersamaan / sekuensial;
 console.log(`  ${N} login berurutan: ${Math.round(sekuensial)} ms`);
 console.log(`  ${N} login bersamaan: ${Math.round(bersamaan)} ms (rasio ${rasio.toFixed(2)})`);
 
-check('login bersamaan lebih cepat dari berurutan (rasio < 0,7)', rasio < 0.7, `rasio ${rasio.toFixed(2)}`);
+// Ambang 0,85 sengaja longgar: runner CI bisa hanya punya 2 inti sehingga keuntungan paralel
+// mengecil. Hashing sinkron memberi rasio ~1,0 (semua antre), jadi 0,85 tetap memisahkan
+// "paralel" dari "memblokir" tanpa bergantung kecepatan mesin.
+check('login bersamaan lebih cepat dari berurutan (rasio < 0,85)', rasio < 0.85, `rasio ${rasio.toFixed(2)}`);
 
 // selama login bersamaan, endpoint lain tidak boleh ikut membeku
 let sehatTerburuk = 0;
