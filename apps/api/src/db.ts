@@ -2,9 +2,16 @@ import pg from 'pg';
 
 const { Pool } = pg;
 
+/**
+ * Ukuran pool bisa diatur lewat API_PG_POOL. Bawaan 10 cukup untuk ±25 supervisor
+ * bersamaan (diukur dengan scripts/load-test.mjs). Naikkan hanya kalau PostgreSQL
+ * punya cukup `max_connections` — setiap proses API memakai jatah sendiri.
+ */
+const poolMax = Math.min(Math.max(Number(process.env.API_PG_POOL ?? 10), 2), 100);
+
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:55432/gudangos',
-  max: 10,
+  max: poolMax,
   idleTimeoutMillis: 30_000,
 });
 

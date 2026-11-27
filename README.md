@@ -480,8 +480,13 @@ sintetis. Hasil pada laptop pengembangan (PostgreSQL + API di mesin yang sama, 8
 | `POST /auth/login` | **49,8** | 243 ms | 47,7 | 714 ms |
 
 Artinya: **±25 supervisor bisa memakai dashboard bersamaan** dengan p95 di bawah 100 ms untuk
-semua pembacaan. Yang membatasi skala berikutnya bukan CPU, tapi `max` pool koneksi (10) — dinaikkan
-lewat konfigurasi, bukan arsitektur.
+semua pembacaan.
+
+Ukuran pool koneksi bisa diatur dengan `API_PG_POOL` (bawaan **10**, maksimum dijaga 100). Diukur
+pada mesin ini: `API_PG_POOL=25` menaikkan `/inventory/available` dari 476 → 557 rps (p95 68 → 61 ms),
+tetapi **login justru turun** (48 → 27 rps) karena hashing password terikat CPU, bukan koneksi.
+Kesimpulan: biarkan 10 kecuali pembacaan yang menjadi hambatan, dan naikkan hanya bila
+`max_connections` PostgreSQL masih longgar.
 
 ### Temuan: login memblokir seluruh API
 
