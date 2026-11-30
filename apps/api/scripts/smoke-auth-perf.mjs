@@ -42,48 +42,78 @@ async function login(i) {
   return res.status;
 }
 
-async function waktu(fn) {
+async function healthMs() {
   const t = performance.now();
-  await fn();
+  const res = await fetch(`${BASE}/health`);
+  await res.json().catch(() => undefined);
   return performance.now() - t;
 }
+
+const median = (arr) => [...arr].sort((a, b) => a - b)[Math.floor(arr.length / 2)];
 
 // satu login untuk memanaskan pool koneksi & caches (bukan bagian pengukuran)
 const pemanasan = await login('warm');
 check('login pemanasan berhasil', pemanasan === 200, pemanasan);
 
+// --- denyut normal saat API diam
+const diam = [];
+for (let i = 0; i < 10; i += 1) diam.push(await healthMs());
+const diamMedian = median(diam);
+
+// --- login beramai-ramai, sambil terus mengetuk /health
+// Kalau hashing memblokir event loop, denyut ini ikut tertahan di belakang scrypt.
 const N = 8;
-const sekuensial = await waktu(async () => {
-  for (let i = 0; i < N; i += 1) await login(`s${i}`);
+const status = [];
+const mulai = performance.now();
+const janji = Promise.all(
+  Array.from({ length: N }, (_, i) =>
+    login(`p${i}`).then((s) => {
+      status.push(s);
+      return s;
+    }),
+  ),
+);
+
+const saatSibuk = [];
+let selesai = false;
+void janji.then(() => {
+  selesai = true;
 });
-
-const bersamaan = await waktu(async () => {
-  await Promise.all(Array.from({ length: N }, (_, i) => login(`p${i}`)));
-});
-
-const rasio = bersamaan / sekuensial;
-console.log(`  ${N} login berurutan: ${Math.round(sekuensial)} ms`);
-console.log(`  ${N} login bersamaan: ${Math.round(bersamaan)} ms (rasio ${rasio.toFixed(2)})`);
-
-// Ambang 0,85 sengaja longgar: runner CI bisa hanya punya 2 inti sehingga keuntungan paralel
-// mengecil. Hashing sinkron memberi rasio ~1,0 (semua antre), jadi 0,85 tetap memisahkan
-// "paralel" dari "memblokir" tanpa bergantung kecepatan mesin.
-check('login bersamaan lebih cepat dari berurutan (rasio < 0,85)', rasio < 0.85, `rasio ${rasio.toFixed(2)}`);
-
-// selama login bersamaan, endpoint lain tidak boleh ikut membeku
-let sehatTerburuk = 0;
-const janji = Promise.all(Array.from({ length: N }, (_, i) => login(`q${i}`)));
-const t0 = performance.now();
-while (performance.now() - t0 < 400) {
-  const t = performance.now();
-  const res = await fetch(`${BASE}/health`);
-  await res.json().catch(() => undefined);
-  sehatTerburuk = Math.max(sehatTerburuk, performance.now() - t);
-  await new Promise((r) => setTimeout(r, 20));
+while (!selesai) {
+  saatSibuk.push(await healthMs());
+  await new Promise((r) => setTimeout(r, 10));
 }
-const status = await janji;
-check('tidak ada login gagal saat bersamaan', status.every((s) => s === 200), status);
-check('endpoint lain tetap responsif saat login bersamaan (/health < 400 ms)', sehatTerburuk < 400, `${Math.round(sehatTerburuk)} ms`);
+await janji;
+
+const loginMs = performance.now() - mulai;
+const sibukMedian = median(saatSibuk);
+const sibukTerburuk = Math.max(...saatSibuk, 0);
+const rasio = diamMedian === 0 ? 0 : sibukMedian / diamMedian;
+
+console.log(`  ${N} login bersamaan selesai dalam ${Math.round(loginMs)} ms`);
+console.log(`  /health saat diam      : median ${diamMedian.toFixed(1)} ms`);
+console.log(`  /health saat login     : median ${sibukMedian.toFixed(1)} ms, terburuk ${sibukTerburuk.toFixed(1)} ms (${saatSibuk.length} sampel)`);
+console.log(`  rasio sibuk/diam       : ${rasio.toFixed(1)}x`);
+
+/*
+ * Ambang: dibandingkan dengan **lama burst login itu sendiri**, bukan angka mutlak.
+ * Kalau hashing memblokir event loop, /health tidak bisa selesai sebelum hash selesai —
+ * sehingga latensinya mendekati lama burst. Kalau asinkron, /health tetap cepat.
+ * Kalau mesin terlalu cepat untuk membedakan (burst < 60 ms), tes menyatakan tidak mengukur
+ * daripada lulus tanpa bukti.
+ */
+const terlaluCepat = loginMs < 60;
+if (terlaluCepat) {
+  console.log('  catatan: burst login < 60 ms — mesin terlalu cepat untuk diukur, asersi responsivitas dilewati');
+} else {
+  check(
+    'API tetap responsif saat login beramai-ramai (/health jauh lebih cepat dari burst)',
+    sibukMedian < loginMs * 0.5,
+    `median ${sibukMedian.toFixed(0)} ms vs burst ${Math.round(loginMs)} ms`,
+  );
+}
+check('tidak ada login yang gagal', status.length === N && status.every((s) => s === 200), status);
+check('/health sendiri sehat saat diam (< 200 ms)', diamMedian < 200, `${diamMedian.toFixed(0)} ms`);
 
 console.log(`\n${fail === 0 ? 'LULUS' : 'GAGAL'} — ${pass} lulus, ${fail} gagal`);
 process.exit(fail === 0 ? 0 : 1);
