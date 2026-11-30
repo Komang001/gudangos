@@ -1749,21 +1749,79 @@ paths:
       responses:
         '201': { description: Dibuat }
         '409': { description: Kode sudah dipakai }
+  /api/v1/import/template:
+    get:
+      tags: [masterdata]
+      summary: Unduh template CSV impor (barang / zona & bin)
+      description: |
+        Mengembalikan CSV dengan baris header dan 2–3 baris contoh, dikirim sebagai lampiran
+        (`content-disposition`). Dipakai tombol "Unduh template" di halaman Master data.
+      parameters:
+        - { in: query, name: type, schema: { type: string, enum: [items, locations], default: items } }
+      responses:
+        '200':
+          description: Berkas CSV
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { description: 'invalid_type' }
   /api/v1/import/items:
     post:
       tags: [masterdata]
-      summary: Import master barang (CSV, upsert per SKU)
+      summary: Import master barang (CSV, upsert per SKU) — bisa diperiksa dulu
       description: |
-        Body `text/csv` dengan header: sku, name, category, base_uom, tracking_mode, min_stock, reorder_point.
-        Baris yang gagal dilaporkan per nomor baris tanpa membatalkan baris lain.
+        Body `text/csv` dengan header: sku, name, category, base_uom, tracking_mode,
+        min_stock, reorder_point, serial_prefix, barcode.
+
+        **Dua langkah**: kirim `?dry_run=true` untuk memeriksa — hasilnya per baris
+        (`baru` / `perbarui` / `galat` beserta pesan) dan **tidak ada yang ditulis**
+        (tidak ada baris baru, tidak ada audit). Setelah hasilnya sesuai, kirim ulang
+        tanpa `dry_run` untuk menyimpan. Upsert per SKU, jadi impor ulang bersifat idempoten.
+
+        Aturan yang diperiksa: SKU wajib & tidak ganda dalam file, nama minimal 2 karakter,
+        satuan harus ada di tabel `uom`, `tracking_mode` salah satu NONE/LOT/SERIAL/LOT_SERIAL,
+        barang berserial wajib `serial_prefix`, barcode tidak boleh dipakai SKU lain.
+      parameters:
+        - { in: query, name: dry_run, schema: { type: string, enum: ['true', 'false'] } }
       requestBody:
         required: true
         content:
           text/csv:
             schema: { type: string }
       responses:
-        '200': { description: '{ total, created, updated, failed[] }' }
-        '400': { description: Kolom wajib tidak ada / body kosong }
+        '200':
+          description: |
+            Periksa: `{ mode: "periksa", ditulis: false, ringkasan, rows[] }`.
+            Simpan: `{ mode: "simpan", ditulis: true, created, updated, failed[], ringkasan, rows[] }`.
+        '400': { description: 'missing_column (beserta daftar kolom wajib) / empty_body' }
+        '403': { description: Tanpa izin item.write }
+  /api/v1/import/locations:
+    post:
+      tags: [masterdata]
+      summary: Import zona & bin (CSV, upsert per kode bin) — bisa diperiksa dulu
+      description: |
+        Header: zone_code, zone_name, zone_purpose, bin_code, type, aisle, rack, level,
+        pick_order, abc_class, max_qty.
+
+        Zona yang belum ada akan **dibuat** bila `zone_name` diisi; baris berikutnya boleh
+        memakai zona yang sama dengan nama yang sama (satu zona biasanya berisi banyak bin).
+        `type` mengikuti enum lokasi (BIN, SHELF, FLOOR, DOCK, STAGING), `zone_purpose`
+        mengikuti enum zona (PICKING, STORAGE, DISPATCH, RETURN, QUARANTINE, RECEIVING, STAGING).
+
+        Sama seperti barang: `?dry_run=true` memeriksa tanpa menulis, dan jawabannya memuat
+        ringkasan + baris per baris (`baru` / `perbarui` / `galat`).
+      parameters:
+        - $ref: '#/components/parameters/SiteIdQuery'
+        - { in: query, name: dry_run, schema: { type: string, enum: ['true', 'false'] } }
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string }
+      responses:
+        '200': { description: '{ mode, ditulis, ringkasan, rows[], zones_created }' }
+        '400': { description: 'missing_site / missing_column / empty_body' }
+        '403': { description: Tanpa izin item.write }
   /api/v1/import/opening-stock:
     post:
       tags: [masterdata]

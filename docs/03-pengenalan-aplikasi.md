@@ -157,7 +157,7 @@ Jujur di depan, supaya tidak salah harap:
 | Frontend | React 18 + Vite; PWA operator (service worker, offline) dan dashboard supervisor |
 | Satu origin | API menyajikan `/` (PWA) dan `/desk` (dashboard) — tanpa CORS, token tidak menyeberang domain |
 | Label barcode | Code128 dibuat di server (`bwip-js`), tanpa internet |
-| Uji otomatis | 19 suite smoke (393 asersi) + 18 pemeriksaan UI browser, dijalankan di CI setiap push |
+| Uji otomatis | 20 suite smoke (435 asersi) + 19 pemeriksaan UI browser, dijalankan di CI setiap push |
 
 **Akun demo** (ganti sebelum dipakai sungguhan):
 
@@ -194,9 +194,9 @@ Jujur di depan, supaya tidak salah harap:
 | Bukti | Hasil |
 |---|---|
 | Migrasi dari database kosong | 15 migrasi berjalan bersih |
-| Smoke test | 19 suite, 393 asersi — semua lulus |
-| Pemeriksaan UI (browser sungguhan) | 18 pemeriksaan, 0 error konsol |
-| Kontrak API | 95 path, sinkron dengan kode (diperiksa otomatis) |
+| Smoke test | 20 suite, 435 asersi — semua lulus |
+| Pemeriksaan UI (browser sungguhan) | 19 pemeriksaan, 0 error konsol |
+| Kontrak API | 97 path, sinkron dengan kode (diperiksa otomatis) |
 | CI | hijau di setiap push (kontrak, type-check, API+smoke, build+UI) |
 | Data contoh | 32 barang, 2 gudang, 284 baris ledger, 749 baris audit, nilai stok Rp 178 juta |
 

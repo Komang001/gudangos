@@ -31,6 +31,7 @@ const suites = [
   ['smoke-rbac', 'izin dari database, batas per gudang'],
   ['smoke-users', 'buat/nonaktifkan pengguna, reset password'],
   ['smoke-masterdata', 'barang, zona, bin, import CSV, label barcode'],
+  ['smoke-import', 'impor master data: periksa (dry run) lalu simpan + zona & bin'],
   ['smoke-quarantine', 'karantina & pelepasan QC'],
   ['smoke-sessions', 'sesi & perangkat (token bisa dicabut)'],
   ['smoke-charts', 'grafik Ringkasan: throughput & umur persetujuan'],

@@ -201,6 +201,28 @@ Catat temuan di buku serah terima shift.
 
 # BAGIAN C — PROSES BERKALA
 
+## C0b. Memasukkan data awal (barang, zona, bin)
+
+Dilakukan **sekali di awal**, sebelum gudang beroperasi, oleh admin atau supervisor.
+
+1. Buka **Master data & onboarding → Import CSV**.
+2. Pilih **Barang** atau **Zona & bin**, lalu klik **Unduh template** — isi di Excel, simpan
+   sebagai CSV.
+3. Tempel/pilih berkasnya, lalu klik **Periksa dulu**. Periksa tabel hasilnya:
+   - `baru` — akan ditambahkan;
+   - `perbarui` — sudah ada, datanya akan diubah;
+   - `galat` — tidak akan disimpan, alasannya ditulis di kolom Keterangan.
+4. Perbaiki baris bergalat di CSV (biasanya satuan salah tulis atau SKU ganda), lalu **Periksa dulu** lagi.
+5. Kalau ringkasannya sudah sesuai, klik **Simpan**. Hanya baris yang lolos yang ditulis.
+
+Aturannya:
+
+- **Jangan mengimpor saat ada operator bekerja.** Impor mengubah master data; lebih aman di luar jam kerja.
+- Satuan harus sudah ada di daftar satuan. Kalau belum, tambahkan dulu — jangan mengakali dengan satuan lain.
+- Barang berserial wajib punya `serial_prefix` (mis. `LAP`), karena nomor seri dibuat dari situ.
+- **Stok awal** (panel bawah) hanya sekali, sebelum operasi. Setelah ada transaksi nyata, saldo
+  pembuka tidak boleh dipakai lagi.
+
 ## C0a. Tema gelap untuk shift malam
 
 Klik ikon ☀/☾ di kanan atas dashboard (atau di header aplikasi operator). Pilihan tersimpan per

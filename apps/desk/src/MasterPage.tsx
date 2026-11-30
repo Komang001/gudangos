@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api, ApiError, apiText, fmtNum, openPrintable } from './api';
+import { ImportPanel } from './ImportPanel';
 
 type Tab = 'items' | 'locations' | 'partners' | 'import';
 
@@ -40,10 +41,6 @@ const EMPTY_ITEM = {
   standard_cost: '',
 };
 
-const SAMPLE_ITEMS = `sku,name,category,base_uom,tracking_mode,min_stock,reorder_point
-BRG-001,Kabel HDMI 2m,Aksesoris,PCS,NONE,10,5
-BRG-002,Oli Mesin 1L,Fluida,LTR,LOT,20,10`;
-
 const SAMPLE_STOCK = `sku,location_code,qty,lot_no,expiry_date
 BRG-001,P-1,25,,
 BRG-002,P-4,12,LOT-2026-01,2027-01-31`;
@@ -82,7 +79,6 @@ export function MasterPage({
   const [partnerForm, setPartnerForm] = useState({ code: '', name: '', email: '' });
   const [partnerKind, setPartnerKind] = useState<'suppliers' | 'customers'>('suppliers');
   const [csv, setCsv] = useState('');
-  const [importTarget, setImportTarget] = useState<'items' | 'stock'>('items');
   const [importSite, setImportSite] = useState(siteId);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [labelsSaving, setLabelsSaving] = useState(false);
@@ -216,17 +212,16 @@ export function MasterPage({
     }
   }
 
-  async function runImport() {
+  async function runStockImport() {
     setBusy(true);
     setResult(null);
     try {
-      const path = importTarget === 'items' ? '/api/v1/import/items' : `/api/v1/import/opening-stock?site_id=${importSite}`;
-      const raw = await apiText(path, { method: 'POST', body: csv, headers: { 'content-type': 'text/csv' } });
+      const raw = await apiText(`/api/v1/import/opening-stock?site_id=${importSite}`, {
+        method: 'POST', body: csv, headers: { 'content-type': 'text/csv' },
+      });
       const parsed = JSON.parse(raw) as ImportResult;
       setResult(parsed);
-      notify('ok', importTarget === 'items'
-        ? `${parsed.created ?? 0} barang baru, ${parsed.updated ?? 0} diperbarui, ${parsed.failed.length} gagal`
-        : `${parsed.applied ?? 0} baris stok diterapkan (${fmtNum(parsed.qty_total ?? 0)} unit), ${parsed.failed.length} gagal`);
+      notify('ok', `${parsed.applied ?? 0} baris stok diterapkan (${fmtNum(parsed.qty_total ?? 0)} unit), ${parsed.failed.length} gagal`);
       reload();
     } catch (err) {
       notify('err', err instanceof ApiError ? err.message : 'Import gagal');
@@ -674,26 +669,18 @@ export function MasterPage({
 
       {tab === 'import' && (
         <div className="stack">
+          <ImportPanel siteId={siteId} canWrite={can('item.write')} notify={notify} onDone={reload} />
+
           <div className="card">
             <div className="card__head">
-              <h2>Import CSV</h2>
-              <div className="card__actions">
-                <button className={`btn btn--sm ${importTarget === 'items' ? 'btn--primary' : 'btn--ghost'}`} type="button" onClick={() => setImportTarget('items')}>
-                  Master barang
-                </button>
-                <button className={`btn btn--sm ${importTarget === 'stock' ? 'btn--primary' : 'btn--ghost'}`} type="button" onClick={() => setImportTarget('stock')}>
-                  Stok awal
-                </button>
-              </div>
+              <h2>Stok awal (saldo pembuka)</h2>
+              <span className="muted small">sekali saja, sebelum gudang mulai beroperasi</span>
             </div>
-
             <p className="muted small">
-              Tempel isi CSV atau pilih file. Baris pertama wajib header. Pemisah koma atau titik koma.
-              {importTarget === 'items'
-                ? ' Kolom: sku, name, category, base_uom, tracking_mode, min_stock, reorder_point.'
-                : ' Kolom: sku, location_code, qty, lot_no, expiry_date. Barang berserial harus lewat penerimaan.'}
+              Kolom: sku, location_code, qty, lot_no, expiry_date. Barang berserial tidak boleh lewat
+              sini — pakai penerimaan agar nomor serinya tercatat. Panel ini langsung menulis; tidak ada
+              pratinjau, jadi pastikan gudang dan bin-nya benar.
             </p>
-
             <div className="row">
               <input
                 type="file"
@@ -703,72 +690,64 @@ export function MasterPage({
                   if (file) setCsv(await file.text());
                 }}
               />
-              <button className="btn btn--ghost btn--sm" type="button" onClick={() => setCsv(importTarget === 'items' ? SAMPLE_ITEMS : SAMPLE_STOCK)}>
+              <button className="btn btn--ghost btn--sm" type="button" onClick={() => setCsv(SAMPLE_STOCK)}>
                 Isi contoh
               </button>
-              {importTarget === 'stock' && (
-                <label className="field field--tight field--inline">
-                  <span>Gudang</span>
-                  <select value={importSite} onChange={(e) => setImportSite(e.target.value)}>
-                    {sites.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.code} — {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              <label className="field field--tight field--inline">
+                <span>Gudang</span>
+                <select value={importSite} onChange={(e) => setImportSite(e.target.value)}>
+                  {sites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} — {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-
             <textarea
               className="csvbox"
               value={csv}
               onChange={(e) => setCsv(e.target.value)}
-              placeholder={importTarget === 'items' ? SAMPLE_ITEMS : SAMPLE_STOCK}
+              placeholder={SAMPLE_STOCK}
               spellCheck={false}
+              aria-label="Isi CSV stok awal"
             />
-
             <div className="row">
-              <button className="btn btn--primary btn--sm" type="button" disabled={busy || csv.trim().length === 0} onClick={() => void runImport()}>
-                {busy ? 'Mengimpor…' : 'Jalankan import'}
+              <button
+                className="btn btn--primary btn--sm"
+                type="button"
+                disabled={busy || csv.trim().length === 0 || !can('inventory.adjust.approve')}
+                onClick={() => void runStockImport()}
+              >
+                {busy ? 'Menerapkan…' : 'Terapkan stok awal'}
               </button>
-              <span className="muted small">Import bersifat upsert: SKU yang sudah ada akan diperbarui, bukan diduplikasi.</span>
+              {!can('inventory.adjust.approve') && <span className="muted small">butuh izin persetujuan penyesuaian</span>}
             </div>
-          </div>
-
-          {result && (
-            <div className="card">
-              <div className="card__head">
-                <h2>Hasil import</h2>
-                <span className="muted small">
-                  {result.total} baris ·{' '}
-                  {result.created !== undefined ? `${result.created} baru, ${result.updated} diperbarui` : `${result.applied} diterapkan, ${fmtNum(result.qty_total ?? 0)} unit`}
-                </span>
+            {result && (
+              <div className="stack">
+                <div className="note note--ok">
+                  {result.applied ?? 0} baris diterapkan · {fmtNum(result.qty_total ?? 0)} unit
+                  {result.failed.length > 0 ? ` · ${result.failed.length} gagal` : ''}
+                </div>
+                {result.failed.length > 0 && (
+                  <table className="table table--compact">
+                    <thead>
+                      <tr><th className="num">Baris</th><th>SKU</th><th>Masalah</th></tr>
+                    </thead>
+                    <tbody>
+                      {result.failed.map((f, i) => (
+                        <tr key={`${f.line}-${i}`}>
+                          <td className="num">{f.line}</td>
+                          <td className="mono">{f.sku || '—'}</td>
+                          <td className="small">{f.message}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
-              {result.failed.length === 0 ? (
-                <div className="note note--ok">Semua baris berhasil diproses.</div>
-              ) : (
-                <table className="table table--compact">
-                  <thead>
-                    <tr>
-                      <th className="num">Baris</th>
-                      <th>SKU</th>
-                      <th>Masalah</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.failed.map((f, i) => (
-                      <tr key={`${f.line}-${i}`}>
-                        <td className="num">{f.line}</td>
-                        <td className="mono">{f.sku || '—'}</td>
-                        <td className="small">{f.message}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
     </div>

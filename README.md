@@ -387,7 +387,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 19 suite berurutan
+node scripts/smoke-all.mjs                               # 20 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -465,6 +465,47 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 ```
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
+
+## Onboarding data (impor dengan pratinjau)
+
+Mengisi master data lewat impor lama terasa seperti menebak: file dikirim, sebagian masuk,
+sebagian gagal, dan yang gagal baru diketahui **setelah** data setengah jadi. Sekarang alurnya
+dua langkah:
+
+| Langkah | Yang terjadi |
+|---|---|
+| **Unduh template** | `GET /api/v1/import/template?type=items\|locations` — header + contoh baris |
+| **Periksa dulu** | `?dry_run=true` — klasifikasi per baris (`baru` / `perbarui` / `galat` + pesan), **tidak menulis apa pun, tidak menulis audit** |
+| **Simpan** | kirim ulang tanpa `dry_run` — hanya baris yang lolos yang ditulis |
+
+Yang diperiksa sebelum menyimpan:
+
+- **Barang**: SKU wajib & tidak ganda dalam file, nama ≥ 2 karakter, satuan harus ada di daftar
+  satuan, `tracking_mode` valid, barang berserial wajib `serial_prefix`, barcode tidak boleh
+  dipakai SKU lain.
+- **Zona & bin**: kode wajib, `type`/`zone_purpose` sesuai enum database, `abc_class` hanya A/B/C,
+  `max_qty`/`pick_order` harus angka, bin tidak ganda dalam file, dan zona baru wajib punya nama.
+  Satu zona boleh dipakai banyak baris (nama harus konsisten) — itu kasus normal, bukan galat.
+
+Bukti bahwa pemeriksaan benar-benar tidak menulis (`smoke-import.mjs`, 42 asersi):
+
+```
+periksa TIDAK menambah barang                    (jumlah item tetap)
+periksa TIDAK menulis audit import               (audit_log tetap)
+simpan menulis 1 barang baru, memperbarui 1 lama
+impor ulang: status jadi "perbarui", jumlah tetap 1   (idempoten)
+```
+
+Tombol **Simpan** di dashboard mati sampai pemeriksaan dijalankan — supaya tidak ada impor
+"coba-coba" yang menulis 300 baris tanpa pernah dilihat.
+
+**Stok awal** tetap punya panel terpisah dan sengaja **tanpa** pratinjau: ia membentuk saldo
+pembuka lewat penyesuaian, jadi hanya dipakai sekali sebelum gudang beroperasi.
+
+```bash
+node apps/api/scripts/smoke-import.mjs      # 42 asersi
+python apps/desk/scripts/ui-check-import.py # unduh template, periksa, simpan, verifikasi lewat API
+```
 
 ## Uji beban (angka, bukan dugaan)
 
@@ -756,8 +797,8 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **19 smoke test (393 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **16 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **20 smoke test (435 asersi)** |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **17 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 

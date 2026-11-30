@@ -18,6 +18,12 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+AKHIR = str(int(time.time()) % 100000)
+ZONA = f"UIZ{AKHIR}"
+BIN = f"UIB{AKHIR}"
+SKU_OK = f"UIIMP{AKHIR}"
+SKU_BAD = f"UIBAD{AKHIR}"
+
 ROOT = os.environ.get("API_BASE", "http://127.0.0.1:8080")
 OUT = Path(os.environ.get("UI_OUT", ".local/screens/master")).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
@@ -126,34 +132,47 @@ with sync_playwright() as p:
     page.click("text=Lokasi & bin")
     page.wait_for_timeout(1200)
     zcard = page.locator(".card").first
-    zcard.locator(".formgrid input").nth(0).fill("UI-Z1")
+    zcard.locator(".formgrid input").nth(0).fill(ZONA)
     zcard.locator(".formgrid input").nth(1).fill("Zona UI")
     zcard.locator('button:has-text("Tambah zona")').click()
     page.wait_for_timeout(1500)
     print("  toast zona:", page.locator(".toast").inner_text() if page.locator(".toast").count() else "-")
 
     lcard = page.locator(".card").nth(1)
-    lcard.locator("select").first.select_option(label="UI-Z1 — Zona UI")
-    lcard.locator(".formgrid input").nth(0).fill("UI-B1")
+    lcard.locator("select").first.select_option(label=f"{ZONA} — Zona UI")
+    lcard.locator(".formgrid input").nth(0).fill(BIN)
     lcard.locator('button:has-text("Tambah bin")').click()
     page.wait_for_timeout(1500)
     print("  toast bin:", page.locator(".toast").inner_text() if page.locator(".toast").count() else "-")
-    if "UI-B1" not in page.inner_text("body"):
+    if BIN not in page.inner_text("body"):
         errors.append("bin baru tidak muncul")
     page.screenshot(path=str(OUT / "03-lokasi-bin.png"), full_page=True)
 
-    print("\n== import CSV ==")
+    print("\n== import CSV (periksa lalu simpan) ==")
     page.click("text=Import CSV")
     page.wait_for_timeout(800)
-    csv = "sku,name,category,base_uom,tracking_mode,min_stock,reorder_point\nUI-IMP-01,Barang Import UI,Uji,PCS,NONE,5,2\nUI-IMP-02,Satuan Salah,Uji,ZZZ,NONE,1,1"
-    page.locator("textarea.csvbox").fill(csv)
-    page.click('button:has-text("Jalankan import")')
-    page.wait_for_timeout(2000)
+    csv = (
+        "sku,name,category,base_uom,tracking_mode,min_stock,reorder_point\n"
+        f"{SKU_OK},Barang Import UI,Uji,PCS,NONE,5,2\n"
+        f"{SKU_BAD},Satuan Salah,Uji,ZZZ,NONE,1,1"
+    )
+    page.locator('textarea[aria-label="Isi CSV yang akan diimpor"]').fill(csv)
+    page.wait_for_timeout(300)
+    page.get_by_role("button", name="Periksa dulu").click()
+    page.wait_for_timeout(1800)
     text = page.inner_text("body")
-    print("  hasil tampil:", "Hasil import" in text)
-    print("  baris gagal dilaporkan:", "ZZZ" in text or "tidak dikenal" in text)
-    if "Hasil import" not in text:
-        errors.append("kartu hasil import tidak muncul")
+    print("  tabel pemeriksaan tampil:", page.get_by_test_id("tabel-impor").count() == 1)
+    print("  baris valid ditandai baru:", "baru" in text)
+    print("  baris satuan salah dilaporkan:", "ZZZ" in text)
+    if page.get_by_test_id("tabel-impor").count() != 1:
+        errors.append("tabel pemeriksaan impor tidak muncul")
+    if "ZZZ" not in text:
+        errors.append("baris bersatuan salah tidak dilaporkan")
+
+    page.get_by_role("button", name="Simpan", exact=True).click()
+    page.wait_for_timeout(2200)
+    if "tersimpan" not in page.inner_text("body").lower():
+        errors.append("notifikasi simpan tidak muncul")
     page.screenshot(path=str(OUT / "04-import.png"), full_page=True)
 
     print("\n== cetak label bin (popup) ==")
@@ -165,7 +184,7 @@ with sync_playwright() as p:
     popup.wait_for_load_state()
     html = popup.content()
     print("  popup berisi SVG barcode:", "<svg" in html)
-    print("  popup memuat kode bin:", "UI-B1" in html)
+    print("  popup memuat kode bin:", BIN in html)
     if "<svg" not in html:
         errors.append("label tidak berisi barcode")
     popup.screenshot(path=str(OUT / "05-label-bin.png"), full_page=True)
