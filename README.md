@@ -387,7 +387,7 @@ Endpoint: `GET/POST /api/v1/returns`, `GET /api/v1/returns/{id}`, `POST /api/v1/
 
 ```bash
 node apps/api/scripts/smoke-transfers-returns.mjs        # 41 asersi
-node scripts/smoke-all.mjs                               # 20 suite berurutan
+node scripts/smoke-all.mjs                               # 21 suite berurutan
 "C:/IndustrialProgrammer/DispatchAssistant/.venv/Scripts/python.exe" apps/desk/scripts/ui-check-movement.py
 ```
 
@@ -465,6 +465,48 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 ```
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
+
+## Membagikan untuk review (orang lain, laptop sendiri)
+
+Aplikasi ini berjalan di laptop Anda. Supaya orang lain bisa membukanya dari perangkatnya sendiri
+tanpa VPN, tanpa buka port router, dan tanpa hak admin — pakai tunnel Cloudflare:
+
+```bash
+# 1. isi database dengan data demo yang rapi (idempoten, aman diulang)
+node apps/api/scripts/seed-demo.mjs
+
+# 2. buka tunnel (mengunduh cloudflared sekali, ±35 MB, ke .local/bin)
+powershell -ExecutionPolicy Bypass -File scripts\share-tunnel.ps1
+```
+
+Skrip akan mencetak satu URL HTTPS seperti `https://kata-acak.trycloudflare.com`. Itu yang dikirim
+ke reviewer; `Ctrl+C` menutupnya seketika.
+
+**Apa yang disiapkan `seed-demo.mjs`:** 1 zona demo + 5 bin, 25 barang dengan harga, saldo awal
+1.410 unit, satu penerimaan yang sudah dituntaskan (dock-to-stock dan nilai persediaan terisi),
+4 pesanan (2 dialokasikan), 1 penyesuaian menunggu keputusan, dan akun **reviewer read-only**.
+Dijalankan dua kali tidak menggandakan apa pun.
+
+**Akun reviewer** memakai peran `AUDITOR`: hanya izin baca. Ini ditegakkan **server**, bukan
+sekadar tombol disembunyikan — `smoke-reviewer.mjs` membuktikannya:
+
+```
+membuat zona ditolak 403        mengajukan penyesuaian ditolak 403
+impor barang ditolak 403        membuat pengguna ditolak 403
+```
+
+Layar login tidak lagi mencetak kata sandi apa pun, dan form tidak terisi otomatis. Reviewer masuk
+lewat tombol **"Masuk sebagai reviewer (hanya lihat)"**.
+
+Yang perlu diingat:
+
+- **Pakai database demo, bukan data kerja.** Kalau nanti data asli sudah masuk, hentikan review publik.
+- **Laptop harus menyala** selama review; tidur = akses mati.
+- URL berganti setiap kali tunnel dijalankan (quick tunnel). Untuk URL tetap perlu domain + named tunnel.
+- Sudah ada throttle login (5 gagal/email, 20 gagal/IP per 15 menit) — percobaan menebak sandi akan tertahan.
+
+Untuk pemakaian sehari-hari di gudang (bukan review), jalur yang benar adalah host tetap
+(VPS/cloud) + backup luar mesin; lihat catatan di bagian pengerasan operasional.
 
 ## Onboarding data (impor dengan pratinjau)
 
@@ -797,8 +839,8 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **20 smoke test (435 asersi)** |
-| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **17 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0015` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **21 smoke test (451 asersi)** |
+| **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **18 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:
 

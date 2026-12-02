@@ -37,6 +37,7 @@ Ada dua antarmuka, satu database:
 | Keputusan penyesuaian menggantung berhari-hari | Grafik **Umur persetujuan stok** dengan ember >24 jam ditandai merah |
 | Hafal kode SKU tapi tidak hafal letak menunya | **Ctrl+K** mencari barang, bin, pesanan, penerimaan sekaligus dan membuka halaman dengan saringan terisi |
 | Shift malam, layar putih menyilaukan | Tombol ☀/☾ menukar tema gelap; pilihan tersimpan per perangkat, kontras teks diuji otomatis |
+| Orang lain ingin melihat tanpa memasang apa pun | Tunnel HTTPS sekali jalan + akun **reviewer read-only** (hanya lihat, ditegakkan server) |
 | "Berapa orang bisa pakai bersamaan?" | Uji beban: ±25 supervisor bersamaan, p95 pembacaan < 100 ms; login diperbaiki dari 7,5 → 50 login/detik |
 
 ---
@@ -157,7 +158,7 @@ Jujur di depan, supaya tidak salah harap:
 | Frontend | React 18 + Vite; PWA operator (service worker, offline) dan dashboard supervisor |
 | Satu origin | API menyajikan `/` (PWA) dan `/desk` (dashboard) — tanpa CORS, token tidak menyeberang domain |
 | Label barcode | Code128 dibuat di server (`bwip-js`), tanpa internet |
-| Uji otomatis | 20 suite smoke (435 asersi) + 19 pemeriksaan UI browser, dijalankan di CI setiap push |
+| Uji otomatis | 21 suite smoke (451 asersi) + 20 pemeriksaan UI browser, dijalankan di CI setiap push |
 
 **Akun demo** (ganti sebelum dipakai sungguhan):
 
@@ -194,8 +195,8 @@ Jujur di depan, supaya tidak salah harap:
 | Bukti | Hasil |
 |---|---|
 | Migrasi dari database kosong | 15 migrasi berjalan bersih |
-| Smoke test | 20 suite, 435 asersi — semua lulus |
-| Pemeriksaan UI (browser sungguhan) | 19 pemeriksaan, 0 error konsol |
+| Smoke test | 21 suite, 451 asersi — semua lulus |
+| Pemeriksaan UI (browser sungguhan) | 20 pemeriksaan, 0 error konsol |
 | Kontrak API | 97 path, sinkron dengan kode (diperiksa otomatis) |
 | CI | hijau di setiap push (kontrak, type-check, API+smoke, build+UI) |
 | Data contoh | 32 barang, 2 gudang, 284 baris ledger, 749 baris audit, nilai stok Rp 178 juta |

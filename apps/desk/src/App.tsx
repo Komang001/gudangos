@@ -377,11 +377,30 @@ type Ctx = {
   focus?: string | null;
 };
 
+/**
+ * Akun demo untuk keperluan review: peran AUDITOR, hanya bisa membaca.
+ * Sengaja ditulis di sini supaya orang yang mereview tidak perlu diberi kredensial
+ * lewat pesan terpisah — tetapi TIDAK ada kata sandi akun admin yang tertulis di layar.
+ */
+const REVIEWER = { email: 'reviewer@gudangos.local', password: 'Lihat#2026Gudang' };
+
 function LoginScreen({ onLogged }: { onLogged: (u: User) => void }) {
-  const [email, setEmail] = useState('supervisor@gudangos.local');
-  const [password, setPassword] = useState('Super#12345');
-  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState<false | 'form' | 'reviewer'>(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function masuk(akun: { email: string; password: string }, dari: 'form' | 'reviewer') {
+    setBusy(dari);
+    setError(null);
+    try {
+      onLogged(await login(akun.email, akun.password));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Tidak bisa menghubungi server');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="login">
@@ -389,15 +408,7 @@ function LoginScreen({ onLogged }: { onLogged: (u: User) => void }) {
         className="card login__card"
         onSubmit={async (e) => {
           e.preventDefault();
-          setBusy(true);
-          setError(null);
-          try {
-            onLogged(await login(email, password));
-          } catch (err) {
-            setError(err instanceof ApiError ? err.message : 'Tidak bisa menghubungi server');
-          } finally {
-            setBusy(false);
-          }
+          await masuk({ email, password }, 'form');
         }}
       >
         <div className="brand brand--login">
@@ -421,11 +432,19 @@ function LoginScreen({ onLogged }: { onLogged: (u: User) => void }) {
           />
         </label>
         {error && <div className="error">{error}</div>}
-        <button className="btn btn--primary" type="submit" disabled={busy}>
-          {busy ? 'Memeriksa…' : 'Masuk'}
+        <button className="btn btn--primary" type="submit" disabled={busy !== false}>
+          {busy === 'form' ? 'Memeriksa…' : 'Masuk'}
+        </button>
+        <button
+          className="btn btn--ghost"
+          type="button"
+          disabled={busy !== false}
+          onClick={() => void masuk(REVIEWER, 'reviewer')}
+        >
+          {busy === 'reviewer' ? 'Membuka…' : 'Masuk sebagai reviewer (hanya lihat)'}
         </button>
         <div className="muted small">
-          Demo: <code>supervisor@gudangos.local / Super#12345</code>
+          Akun reviewer hanya bisa membaca data — tidak bisa menyetujui, mengubah, atau menghapus apa pun.
         </div>
       </form>
     </div>

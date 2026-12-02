@@ -263,11 +263,6 @@ function LoginScreen({ onLogged }: { onLogged: (u: User) => void }) {
           {busy ? 'Memeriksa…' : 'Masuk'}
         </button>
       </form>
-      <div className="login__hint">
-        Akun demo: <code>picker@gudangos.local</code> / <code>Picker#12345</code>
-        <br />
-        Supervisor: <code>supervisor@gudangos.local</code> / <code>Super#12345</code>
-      </div>
     </div>
   );
 }

@@ -201,6 +201,18 @@ Catat temuan di buku serah terima shift.
 
 # BAGIAN C — PROSES BERKALA
 
+## C0c. Membagikan aplikasi untuk review
+
+Hanya untuk demo, **jangan** dipakai saat data kerja asli sudah masuk.
+
+1. `node apps/api/scripts/seed-demo.mjs` — mengisi data demo dan membuat akun reviewer.
+2. `powershell -ExecutionPolicy Bypass -File scripts\share-tunnel.ps1` — mencetak URL HTTPS.
+3. Kirim URL ke reviewer; mereka menekan **Masuk sebagai reviewer (hanya lihat)**.
+4. `Ctrl+C` di jendela skrip untuk menutup akses.
+
+Akun reviewer hanya bisa membaca. Kalau reviewer melaporkan tombol yang tidak berfungsi, itu
+memang disengaja — server menolak semua perubahan dari peran itu.
+
 ## C0b. Memasukkan data awal (barang, zona, bin)
 
 Dilakukan **sekali di awal**, sebelum gudang beroperasi, oleh admin atau supervisor.

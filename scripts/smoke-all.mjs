@@ -38,6 +38,7 @@ const suites = [
   ['smoke-search', 'pencarian cepat: barang, bin, pesanan, penerimaan + izin'],
   ['smoke-auth-perf', 'hashing password paralel (login tidak memblokir API)'],
   ['smoke-notifications', 'notifikasi approval, eskalasi & stok menipis'],
+  ['smoke-reviewer', 'akun reviewer read-only: baca boleh, tulis ditolak 403'],
   // Terakhir: skrip ini sengaja memicu throttle login, jadi jangan dijalankan
   // sebelum suite lain yang masih butuh login normal.
   ['smoke-hardening', 'throttle login, jejak audit, ekspor CSV, backup & status ops'],
