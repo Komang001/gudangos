@@ -466,6 +466,34 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
 
+## Akses dari perangkat lain (jaringan yang sama)
+
+Supaya HP operator atau laptop lain di Wi-Fi gudang bisa membuka aplikasi, API harus mendengar
+di semua antarmuka — bukan hanya `127.0.0.1`:
+
+```
+# apps/api/.env
+HOST=0.0.0.0
+```
+
+Lalu `node scripts/api-autostart.js --restart`. Alamat yang dipakai:
+
+```bash
+powershell -ExecutionPolicy Bypass -File scriptslamat.ps1
+```
+
+```
+Dashboard supervisor : http://10.68.49.77:8080/desk
+Aplikasi operator    : http://10.68.49.77:8080/
+```
+
+Di Windows, `node.exe` sudah punya aturan firewall masuk pada profil **Public** (jaringan Wi-Fi
+kantor biasanya terdeteksi Public), sehingga tidak perlu menambah aturan baru atau hak admin.
+
+Batasnya: ini **HTTP di jaringan lokal**, bukan HTTPS. Untuk jaringan gudang yang terkendali itu
+wajar; jangan dipakai di Wi-Fi publik (kafe, bandara). Untuk akses dari luar jaringan, pakai
+`scripts\share-tunnel.ps1` yang memberi HTTPS.
+
 ## Membagikan untuk review (orang lain, laptop sendiri)
 
 Aplikasi ini berjalan di laptop Anda. Supaya orang lain bisa membukanya dari perangkatnya sendiri
