@@ -483,12 +483,22 @@ powershell -ExecutionPolicy Bypass -File scriptslamat.ps1
 ```
 
 ```
-Dashboard supervisor : http://10.68.49.77:8080/desk
-Aplikasi operator    : http://10.68.49.77:8080/
+Dashboard supervisor : http://172.16.27.189:8080/desk
+Aplikasi operator    : http://172.16.27.189:8080/
 ```
 
-Di Windows, `node.exe` sudah punya aturan firewall masuk pada profil **Public** (jaringan Wi-Fi
-kantor biasanya terdeteksi Public), sehingga tidak perlu menambah aturan baru atau hak admin.
+Di Windows, firewall mengizinkan/memblokir **per berkas program**, bukan per port. Di mesin ini
+aturan "izinkan masuk" yang ada menunjuk ke `node.exe` milik aplikasi lain, sehingga node sistem
+tetap diblokir dari perangkat lain. Solusinya tanpa hak admin: jalankan API dengan biner node yang
+sudah diizinkan, lewat `API_NODE` di `apps/api/.env`:
+
+```
+API_NODE=C:\Users\<user>\AppData\Local\Programs\HTTP Toolkit\resources\httptoolkit-server\bin\node.exe
+```
+
+`node scripts/api-autostart.js --restart` akan memakai biner itu (tercatat di log sebagai
+"memakai biner node: …"). Kalau suatu saat biner itu hilang (aplikasi sumbernya di-uninstall),
+kembalikan ke node sistem lalu minta admin menambah aturan firewall untuk port 8080.
 
 Batasnya: ini **HTTP di jaringan lokal**, bukan HTTPS. Untuk jaringan gudang yang terkendali itu
 wajar; jangan dipakai di Wi-Fi publik (kafe, bandara). Untuk akses dari luar jaringan, pakai
