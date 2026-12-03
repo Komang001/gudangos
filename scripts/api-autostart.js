@@ -25,6 +25,30 @@ const PORT = Number(process.env.PORT ?? 8080);
 const args = process.argv.slice(2);
 const ok = (m) => console.log(`[api] ${m}`);
 
+/**
+ * Biner node yang dipakai untuk API.
+ *
+ * Bisa diarahkan lewat `API_NODE` di apps/api/.env. Perlu karena Windows Firewall
+ * mengizinkan/memblokir **per berkas program**: kalau aturan "izinkan masuk" hanya ada
+ * untuk biner node tertentu (mis. milik aplikasi lain), menjalankan API dengan biner itu
+ * membuat HP di jaringan yang sama bisa menyambung tanpa hak admin.
+ */
+function nodeBinary() {
+  if (process.env.API_NODE) return process.env.API_NODE;
+  try {
+    const envFile = fs.readFileSync(path.join(apiDir, '.env'), 'utf8');
+    const baris = envFile.split(/\r?\n/).find((l) => l.startsWith('API_NODE='));
+    if (baris) {
+      const nilai = baris.slice('API_NODE='.length).trim().replace(/^["']|["']$/g, '');
+      if (nilai && fs.existsSync(nilai)) return nilai;
+      if (nilai) console.warn(`[api] API_NODE menunjuk berkas yang tidak ada: ${nilai} — memakai node bawaan`);
+    }
+  } catch {
+    // .env belum ada: pakai node yang menjalankan skrip ini
+  }
+  return process.execPath;
+}
+
 function portOpen(timeoutMs = 800) {
   return new Promise((resolve) => {
     const sock = net.connect({ host: '127.0.0.1', port: PORT });
@@ -82,7 +106,9 @@ if (await portOpen()) {
 }
 
 const out = fs.openSync(logFile, 'a');
-const child = spawn(process.execPath, ['--env-file=.env', 'src/server.ts'], {
+const binNode = nodeBinary();
+if (binNode !== process.execPath) ok(`memakai biner node: ${binNode}`);
+const child = spawn(binNode, ['--env-file=.env', 'src/server.ts'], {
   cwd: apiDir,
   detached: true,
   windowsHide: true,
