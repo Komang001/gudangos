@@ -119,6 +119,35 @@ def skenario(pw):
     must(pol2.get("strategy") == "FEFO", "strategi dikembalikan ke FEFO", pol2.get("strategy"))
 
     page.screenshot(path=str(OUT / "01-urutan-pengambilan.png"), full_page=True)
+
+    # --- lot kedaluwarsa: penanda & izin -----------------------------------
+    kartu_hal.locator("[aria-label='Cari barang untuk dibandingkan']").fill("FMC-OIL-003")
+    kartu_hal.get_by_role("button", name="Cari", exact=True).click()
+    page.wait_for_selector("[data-testid=hasil-cari] .chip", timeout=10000)
+    page.locator("[data-testid=hasil-cari] .chip").first.click()
+    page.wait_for_selector("[data-testid=tabel-urutan]", timeout=10000)
+
+    badge = page.locator("[data-strategi] .badge--bad, [data-strategi] .badge--warn").first
+    must(badge.count() > 0, "lot berkedaluwarsa ditandai di tabel", badge.count())
+    if badge.count() > 0:
+        must("lewat" in badge.inner_text() or "hari" in badge.inner_text(), "penanda menyebut sisa/lewat hari", badge.inner_text())
+
+    izin = page.locator("[data-testid=izinkan-kedaluwarsa] input[type=checkbox]")
+    must(izin.count() == 1, "ada pilihan mengizinkan lot kedaluwarsa")
+    must(izin.is_checked() is False, "default: lot kedaluwarsa tidak diizinkan")
+
+    izin.check()
+    kartu_hal.get_by_role("button", name="Simpan strategi").click()
+    page.wait_for_timeout(900)
+    _, polIzin = call("GET", f"/api/v1/allocation/policy?site_id={site_id}", token)
+    must(polIzin.get("allow_expired") is True, "server menyimpan izin kedaluwarsa", polIzin.get("allow_expired"))
+
+    izin.uncheck()
+    kartu_hal.get_by_role("button", name="Simpan strategi").click()
+    page.wait_for_timeout(900)
+    _, polBalik = call("GET", f"/api/v1/allocation/policy?site_id={site_id}", token)
+    must(polBalik.get("allow_expired") is False, "izin dikembalikan ke tolak", polBalik.get("allow_expired"))
+
     must(len(konsol) == 0, "tidak ada error konsol", konsol[:3])
     browser.close()
 

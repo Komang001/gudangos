@@ -53,7 +53,12 @@ const pool = new pg.Pool({ connectionString: DB });
 const sites = (await req('GET', '/api/v1/sites', admin)).json.data;
 const site = sites.find((s) => s.code === 'WH-JKT');
 const items = (await req('GET', '/api/v1/items?limit=200', admin)).json.data;
-const bulk = items.find((i) => i.sku === 'SPR-BRG-002');
+// Barang untuk uji LOW_STOCK: pilih yang stoknya masih ada, bukan menunjuk SKU tertentu
+// (tes tidak boleh bergantung pada sisa stok dari suite lain).
+const tersedia = (await req('GET', `/api/v1/inventory/available?site_id=${site.id}`, admin)).json.data ?? [];
+const adaStok = tersedia.find((r) => Number(r.qty_available) >= 1);
+const bulk = adaStok ? items.find((i) => i.id === adaStok.item_id) : null;
+if (!bulk) throw new Error('tidak ada barang dengan stok tersedia untuk uji notifikasi');
 
 // ---- bersihkan notifikasi dari uji sebelumnya ------------------------------
 await pool.query(`delete from notification where dedupe_key like 'APPROVAL_%' or dedupe_key like 'LOW_STOCK:%'`);

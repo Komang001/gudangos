@@ -197,7 +197,113 @@ check('kembalikan strategi ke FEFO', setFefo.status === 200 && setFefo.json?.str
 const polAkhir = await call('GET', `/api/v1/allocation/policy?site_id=${site.id}`, null, admin);
 check('strategi akhir FEFO', polAkhir.json?.strategy === 'FEFO', polAkhir.json?.strategy);
 
-// --- 6. audit tercatat ---------------------------------------------------------------------
+// --- 6. lot kedaluwarsa: dilewati secara default ------------------------------------------
+// FEFO mengurutkan kedaluwarsa terdekat lebih dulu — termasuk lot yang SUDAH lewat. Tanpa
+// penyaringan, barang mati justru terkirim lebih dulu. Default harus menolak.
+const skuLot = `ALC-LOT-${Date.now().toString().slice(-6)}`;
+const barangLot = await call(
+  'POST',
+  '/api/v1/items',
+  { sku: skuLot, name: 'Barang uji kedaluwarsa', tracking_mode: 'LOT', base_uom: 'PCS', standard_cost: 500 },
+  admin,
+);
+check('buat barang ber-lot', barangLot.status === 201, barangLot.json);
+const itemLot = barangLot.json.id;
+
+const lotLewat = (
+  await pool.query(
+    `insert into lot (tenant_id, item_id, lot_no, expiry_date)
+     select tenant_id, $1, 'LOT-LEWAT', current_date - 5 from item where id = $1
+     returning id::text`,
+    [itemLot],
+  )
+).rows[0].id;
+const lotAman = (
+  await pool.query(
+    `insert into lot (tenant_id, item_id, lot_no, expiry_date)
+     select tenant_id, $1, 'LOT-AMAN', current_date + 90 from item where id = $1
+     returning id::text`,
+    [itemLot],
+  )
+).rows[0].id;
+
+const adjLot = await call(
+  'POST',
+  '/api/v1/adjustments',
+  {
+    site_id: site.id,
+    reason_code: 'OPENING',
+    note: 'smoke-allocation: lot kedaluwarsa vs aman',
+    lines: [
+      { location_id: bins[0].id, item_id: itemLot, lot_id: lotLewat, quality: 'GOOD', qty_delta: 10 },
+      { location_id: bins[1].id, item_id: itemLot, lot_id: lotAman, quality: 'GOOD', qty_delta: 10 },
+    ],
+  },
+  admin,
+);
+const setujuLot = await call('POST', `/api/v1/adjustments/${adjLot.json.id}/approve`, {}, supervisor);
+check('stok dua lot disetujui', setujuLot.status === 200 || setujuLot.status === 201, setujuLot.json);
+
+// penerimaan barang ber-lot tanpa nomor lot harus ditolak server
+const tanpaLot = await call(
+  'POST',
+  '/api/v1/receipts',
+  { site_id: site.id, po_no: `PO-LOT-${Date.now()}`, lines: [{ item_id: itemLot, qty: 5, uom_code: 'PCS' }] },
+  admin,
+);
+check('penerimaan barang ber-lot tanpa nomor lot ditolak', tanpaLot.status === 400, tanpaLot.status);
+
+const cmpLot = await call('GET', `/api/v1/allocation/compare?site_id=${site.id}&item_id=${itemLot}&qty=1`, null, admin);
+const barisLewat = (cmpLot.json?.urutan?.FEFO ?? []).find((b) => b.lot === 'LOT-LEWAT');
+check('compare menandai lot kedaluwarsa', Boolean(barisLewat?.sisa_hari < 0), barisLewat);
+check('lot kedaluwarsa ditandai dilewati', barisLewat?.dilewati === true && barisLewat?.akan_diambil === 0, barisLewat);
+check('default allow_expired = false', cmpLot.json?.allow_expired === false, cmpLot.json?.allow_expired);
+
+const orderAman = await call(
+  'POST',
+  '/api/v1/orders',
+  { site_id: site.id, channel: 'B2B', priority: 10, lines: [{ item_id: itemLot, qty: 1, uom_code: 'PCS' }] },
+  admin,
+);
+const allocAman = await call('POST', `/api/v1/orders/${orderAman.json.id}/allocate`, {}, admin);
+check(
+  'alokasi melewati lot kedaluwarsa',
+  allocAman.json?.lines?.[0]?.picks?.[0]?.location === bins[1].code,
+  { diharap: bins[1].code, dapat: allocAman.json?.lines?.[0]?.picks },
+);
+
+// --- 7. kalau supervisor menyalakan izin, lot kedaluwarsa boleh keluar --------------------
+const izin = await call(
+  'PUT',
+  '/api/v1/allocation/policy',
+  { site_id: site.id, strategy: 'FEFO', name: 'FEFO default', allow_expired: true },
+  admin,
+);
+check('allow_expired bisa dinyalakan', izin.status === 200 && izin.json?.allow_expired === true, izin.json);
+
+const orderLewat = await call(
+  'POST',
+  '/api/v1/orders',
+  { site_id: site.id, channel: 'B2B', priority: 10, lines: [{ item_id: itemLot, qty: 1, uom_code: 'PCS' }] },
+  admin,
+);
+const allocLewat = await call('POST', `/api/v1/orders/${orderLewat.json.id}/allocate`, {}, admin);
+check(
+  'dengan izin, FEFO mengambil lot kedaluwarsa lebih dulu',
+  allocLewat.json?.lines?.[0]?.picks?.[0]?.location === bins[0].code,
+  { diharap: bins[0].code, dapat: allocLewat.json?.lines?.[0]?.picks },
+);
+
+const matikan = await call(
+  'PUT',
+  '/api/v1/allocation/policy',
+  { site_id: site.id, strategy: 'FEFO', name: 'FEFO default', allow_expired: false },
+  admin,
+);
+check('izin kedaluwarsa dikembalikan ke tolak', matikan.json?.allow_expired === false, matikan.json);
+
+// --- 8. audit tercatat ---------------------------------------------------------------------
+
 const audit = await pool.query(
   `select count(*)::int as n from audit_log where action = 'allocation.policy' and created_at > now() - interval '10 minutes'`,
 );

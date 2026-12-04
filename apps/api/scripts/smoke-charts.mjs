@@ -137,12 +137,14 @@ const siteAsing = await req('GET', '/api/v1/reports/throughput?site_id=00000000-
 check('site tidak dikenal -> 404 site_not_found', siteAsing.status === 404 && siteAsing.json.error?.code === 'site_not_found', siteAsing.json);
 
 // --------------------------------------------- 5. umur persetujuan stok -----
-const items = (await req('GET', '/api/v1/items?limit=200', admin)).json.data ?? [];
-const barang = items.find((i) => i.sku === 'SPR-BRG-002') ?? items[0];
-check('ada barang untuk diuji', Boolean(barang), barang?.sku);
+// Pilih barang yang masih punya stok (jangan berasumsi suite lain menyisakan stok).
+const tersedia = (await req('GET', `/api/v1/inventory/available?site_id=${whJkt.id}`, admin)).json.data ?? [];
+const kandidat = tersedia.find((r) => Number(r.qty_available) >= 1);
+check('ada barang dengan stok tersedia', Boolean(kandidat), tersedia.length);
+const barang = { id: kandidat.item_id, sku: kandidat.sku };
 const slots = (await req('GET', `/api/v1/inventory/slots?item_id=${barang.id}`, admin)).json.data ?? [];
-const bin = slots.find((s) => Number(s.qty) > 0) ?? slots[0];
-check('ada stok untuk diajukan penyesuaian', Boolean(bin), slots.length);
+const bin = slots.find((s) => Number(s.qty) > 0);
+check('ada slot berisi stok untuk diajukan penyesuaian', Boolean(bin), slots.length);
 
 async function buatPenyesuaian(catatan) {
   const res = await req('POST', '/api/v1/adjustments', admin, {

@@ -1113,10 +1113,15 @@ paths:
         Hanya satu policy aktif per gudang. Kalau belum ada policy aktif, dipakai `FEFO`.
         Batas waktu "masuk" diambil dari `inventory_balance.received_at`, yang direset ketika
         sebuah slot pernah kosong lalu terisi lagi.
+
+        **Lot kedaluwarsa**: secara default (`allow_expired = false`) lot yang tanggal
+        kedaluwarsanya sudah lewat **tidak dialokasikan** — tanpa ini, FEFO justru akan
+        mendahulukan barang mati. Supervisor dapat menyalakannya per gudang bila memang harus
+        mengeluarkan stok kedaluwarsa (mis. untuk pemusnahan).
       parameters:
         - { in: query, name: site_id, required: true, schema: { type: string, format: uuid } }
       responses:
-        '200': { description: '{ site_id, strategy, policies[], pilihan[] }' }
+        '200': { description: '{ site_id, strategy, allow_expired, policies[], pilihan[] }' }
         '400': { description: 'site_id tidak dikirim' }
     put:
       tags: [alokasi]
@@ -1136,8 +1141,12 @@ paths:
                 site_id: { type: string, format: uuid }
                 strategy: { type: string, enum: [FEFO, FIFO, LIFO, NEAREST_LOCATION, CONSOLIDATE] }
                 name: { type: string, minLength: 3, maxLength: 80 }
+                allow_expired:
+                  type: boolean
+                  default: false
+                  description: 'true = lot yang sudah kedaluwarsa boleh dialokasikan'
       responses:
-        '200': { description: '{ id, name, strategy }' }
+        '200': { description: '{ id, name, strategy, allow_expired }' }
         '403': { description: 'Tidak punya izin settings.policy' }
   /api/v1/allocation/compare:
     get:
@@ -1151,6 +1160,10 @@ paths:
 
         Kalau `qty` dikirim, kolom `akan_diambil` menghitung pembagian bertahap sampai qty
         terpenuhi; kalau tidak, seluruh stok tersedia dianggap akan diambil.
+
+        Setiap baris membawa `sisa_hari` (negatif = sudah lewat) dan `dilewati` (true bila lot
+        kedaluwarsa dan gudang belum mengizinkannya). `akan_diambil` untuk baris yang dilewati
+        selalu 0 — sama seperti perilaku mesin alokasi.
       parameters:
         - { in: query, name: site_id, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: item_id, required: true, schema: { type: string, format: uuid } }

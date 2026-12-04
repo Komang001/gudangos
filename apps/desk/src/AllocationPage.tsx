@@ -23,6 +23,10 @@ type BarisUrutan = {
   tersedia: number;
   akan_diambil: number;
   kedaluwarsa: string | null;
+  /** selisih hari terhadap hari ini; negatif = sudah lewat */
+  sisa_hari: number | null;
+  /** true = lot kedaluwarsa dan akan dilewati mesin alokasi */
+  dilewati: boolean;
   masuk: string;
   lot: string | null;
   seri: string | null;
@@ -31,12 +35,19 @@ type BarisUrutan = {
 type Banding = {
   item: { sku: string; name: string; tracking_mode: string };
   strategy: string;
+  allow_expired: boolean;
   qty_diminta: number | null;
   jumlah_slot: number;
   urutan: Record<'FEFO' | 'FIFO' | 'LIFO', BarisUrutan[]>;
 };
 
-type Policy = { site_id: string; strategy: string; policies: { name: string; strategy: string; priority: number; is_active: boolean }[]; pilihan: string[] };
+type Policy = {
+  site_id: string;
+  strategy: string;
+  allow_expired: boolean;
+  policies: { name: string; strategy: string; priority: number; is_active: boolean }[];
+  pilihan: string[];
+};
 
 const LABEL: Record<string, string> = {
   FEFO: 'FEFO — kedaluwarsa terdekat',
@@ -63,6 +74,7 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
   const [banding, setBanding] = useState<Banding | null>(null);
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [pilihan, setPilihan] = useState('');
+  const [izinkanLewat, setIzinkanLewat] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pesan, setPesan] = useState('');
   const [galat, setGalat] = useState('');
@@ -73,6 +85,7 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
       const p = await api<Policy>(`/api/v1/allocation/policy?site_id=${siteId}`);
       setPolicy(p);
       setPilihan(p.strategy);
+      setIzinkanLewat(p.allow_expired === true);
     } catch (err) {
       setGalat(err instanceof ApiError ? err.message : 'Gagal memuat strategi');
     }
@@ -127,11 +140,20 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
     try {
       await api('/api/v1/allocation/policy', {
         method: 'PUT',
-        body: JSON.stringify({ site_id: siteId, strategy: pilihan, name: `Strategi ${pilihan}` }),
+        body: JSON.stringify({
+          site_id: siteId,
+          strategy: pilihan,
+          allow_expired: izinkanLewat,
+          name: `Strategi ${pilihan}`,
+        }),
       });
       await muatPolicy();
       if (banding) await bandingkan();
-      setPesan(`Strategi gudang sekarang ${pilihan}. Alokasi pesanan berikutnya memakai urutan ini.`);
+      setPesan(
+        `Strategi gudang sekarang ${pilihan}` +
+          (izinkanLewat ? ' (lot kedaluwarsa ikut dialokasikan)' : ' (lot kedaluwarsa dilewati)') +
+          '. Alokasi pesanan berikutnya memakai urutan ini.',
+      );
     } catch (err) {
       setGalat(err instanceof ApiError ? err.message : 'Gagal menyimpan strategi');
     } finally {
@@ -226,6 +248,9 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
               .map((b) => `${b.bin} ${jumlah(b.akan_diambil)}`)
               .join(', ') || 'belum ada stok tersedia'}
             .
+            {!banding.allow_expired &&
+              (banding.urutan[banding.strategy as 'FEFO' | 'FIFO' | 'LIFO'] ?? []).some((b) => b.dilewati) &&
+              ' Lot yang sudah kedaluwarsa dilewati — nyalakan "izinkan lot kedaluwarsa" bila memang harus dikeluarkan.'}
           </p>
 
           <div className="grid grid--3" data-testid="tabel-urutan">
@@ -247,7 +272,7 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
                   </thead>
                   <tbody>
                     {(banding.urutan[s] ?? []).map((b) => (
-                      <tr key={`${s}-${b.urutan}-${b.bin}`}>
+                      <tr key={`${s}-${b.urutan}-${b.bin}`} className={b.dilewati ? 'muted' : ''}>
                         <td>{b.urutan}</td>
                         <td>
                           {b.bin}
@@ -255,8 +280,22 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
                         </td>
                         <td>
                           {jumlah(b.akan_diambil)} <span className="muted">({jumlah(b.tersedia)})</span>
+                          {b.dilewati && <span className="badge badge--bad">dilewati</span>}
                         </td>
-                        <td>{tanggal(b.kedaluwarsa)}</td>
+                        <td>
+                          {b.kedaluwarsa ? (
+                            <>
+                              {tanggal(b.kedaluwarsa)}
+                              {b.sisa_hari !== null && (
+                                <span className={`badge ${b.sisa_hari < 0 ? 'badge--bad' : b.sisa_hari <= 30 ? 'badge--warn' : 'badge--ok'}`}>
+                                  {b.sisa_hari < 0 ? `lewat ${Math.abs(b.sisa_hari)} hari` : b.sisa_hari === 0 ? 'hari ini' : `${b.sisa_hari} hari lagi`}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
                         <td>{tanggal(b.masuk)}</td>
                       </tr>
                     ))}
@@ -292,6 +331,14 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
               Simpan strategi
             </button>
           </div>
+          <label className="field field--inline" data-testid="izinkan-kedaluwarsa">
+            <input
+              type="checkbox"
+              checked={izinkanLewat}
+              onChange={(e) => setIzinkanLewat(e.target.checked)}
+            />
+            <span>Izinkan lot kedaluwarsa dialokasikan (default: ditolak)</span>
+          </label>
           <p className="muted small">
             Berlaku untuk seluruh gudang, dicatat di Jejak audit. Mengubah strategi tidak mengubah stok —
             hanya menentukan bin mana yang diambil lebih dulu.

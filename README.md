@@ -741,6 +741,25 @@ curl -s "$BASE/api/v1/allocation/compare?site_id=$SITE&item_id=$ITEM&qty=10" -H 
 curl -s -X PUT "$BASE/api/v1/allocation/policy" -H "authorization: Bearer $TOKEN"      -H 'content-type: application/json'      -d '{"site_id":"'$SITE'","strategy":"FIFO","name":"FIFO gudang"}'
 ```
 
+### Lot kedaluwarsa tidak dikirim tanpa izin
+
+Secara default, lot yang tanggal kedaluwarsanya sudah lewat **dilewati** mesin alokasi. Ini
+penting: FEFO mengurutkan kedaluwarsa terdekat lebih dulu, dan tanpa penyaringan justru barang
+mati yang paling awal diambil.
+
+- Baris yang dilewati ditandai di halaman **Urutan ambil** (badge "dilewati", `akan_diambil` = 0).
+- Untuk memang harus mengeluarkannya (mis. pemusnahan), supervisor mencentang
+  **"Izinkan lot kedaluwarsa dialokasikan"** lalu menyimpan strategi. Tersimpan sebagai
+  `allocation_policy.conditions = {"allow_expired": true}` dan tercatat di Jejak audit.
+- Defaultnya tetap **tolak**, dan setiap penyalaan harus dilakukan sadar.
+
+### Mengisi lot & kedaluwarsa saat menerima barang
+
+Barang dengan `tracking_mode` LOT/LOT_SERIAL wajib punya nomor lot — server menolak penerimaan
+tanpa nomor lot (`lot_required`). Form **Penerimaan** di dashboard sekarang menampilkan kolom
+**Nomor lot (wajib)** dan **Kedaluwarsa** begitu barang ber-lot dipilih; tanggal kedaluwarsa
+boleh kosong untuk lot yang memang tidak berumur simpan.
+
 Catatan yang mudah salah:
 
 - **FIFO/LIFO butuh penanda waktu masuk.** Itu diambil dari `inventory_balance.received_at`
@@ -918,7 +937,7 @@ python apps/web/scripts/ui-check-shortpick.py              # kolom jumlah aktual
 | Job | Isi |
 |---|---|
 | **contract** | setiap route di kode wajib terdokumentasi di `api/openapi.yaml` (dibandingkan otomatis), dan semua YAML divalidasi |
-| **api** | Postgres 17 sebagai service → migrasi `0001..0016` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **22 smoke test (478 asersi)** |
+| **api** | Postgres 17 sebagai service → migrasi `0001..0016` di database kosong → seed akun demo → **type-check TypeScript** → API dijalankan → **22 smoke test (488 asersi)** |
 | **ui** | build PWA + dashboard → API melayani `/` dan `/desk` → `seed-stock.mjs` menyiapkan stok → **18 UI check dashboard + 2 PWA** (Playwright/Chromium) → screenshot diunggah sebagai artifact |
 
 Yang membuat CI ini berguna, bukan sekadar hijau:

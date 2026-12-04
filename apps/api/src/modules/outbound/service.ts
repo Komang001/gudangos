@@ -17,6 +17,8 @@ export type AllocSummary = {
   status: string;
   /** strategi pengambilan yang benar-benar dipakai (dari allocation_policy) */
   strategy: string;
+  /** apakah lot kedaluwarsa ikut dipertimbangkan */
+  allow_expired: boolean;
   lines: {
     sku: string;
     ordered: number;
@@ -49,18 +51,35 @@ export const URUTAN_STRATEGI: Record<StrategiAlokasi, string> = {
   CONSOLIDATE: 'b.qty desc, loc.pick_order asc, l.expiry_date asc nulls last',
 };
 
-/** Strategi aktif untuk sebuah gudang; jatuh ke FEFO kalau belum diatur. */
-export async function strategiAlokasi(c: pg.PoolClient, siteId: string): Promise<StrategiAlokasi> {
-  const res = await c.query<{ strategy: StrategiAlokasi }>(
-    `select strategy::text as strategy
+export type PolicyAlokasi = {
+  strategy: StrategiAlokasi;
+  /** true = lot yang sudah lewat tanggal kedaluwarsa masih boleh dialokasikan */
+  allow_expired: boolean;
+};
+
+/** Policy aktif sebuah gudang; jatuh ke FEFO + tolak kedaluwarsa kalau belum diatur. */
+export async function policyAlokasi(c: pg.PoolClient, siteId: string): Promise<PolicyAlokasi> {
+  const res = await c.query<{ strategy: StrategiAlokasi; allow_expired: boolean | null }>(
+    `select strategy::text as strategy,
+            coalesce((conditions->>'allow_expired')::boolean, false) as allow_expired
        from allocation_policy
       where site_id = $1 and is_active
       order by priority asc, name asc
       limit 1`,
     [siteId],
   );
-  const s = res.rows[0]?.strategy;
-  return s && s in URUTAN_STRATEGI ? s : 'FEFO';
+  const row = res.rows[0];
+  const strategi = row?.strategy;
+  return {
+    strategy: strategi && strategi in URUTAN_STRATEGI ? strategi : 'FEFO',
+    // default AMAN: lot kedaluwarsa tidak boleh dikirim. Harus dinyalakan sadar oleh supervisor.
+    allow_expired: row?.allow_expired === true,
+  };
+}
+
+/** Strategi aktif untuk sebuah gudang; jatuh ke FEFO kalau belum diatur. */
+export async function strategiAlokasi(c: pg.PoolClient, siteId: string): Promise<StrategiAlokasi> {
+  return (await policyAlokasi(c, siteId)).strategy;
 }
 
 /**
@@ -99,10 +118,17 @@ export async function allocateOrder(
     [orderId],
   );
 
-  const strategi = await strategiAlokasi(c, order.site_id);
+  const policy = await policyAlokasi(c, order.site_id);
+  const strategi = policy.strategy;
   const urutan = URUTAN_STRATEGI[strategi];
 
-  const result: AllocSummary = { order_id: orderId, status: order.status, strategy: strategi, lines: [] };
+  const result: AllocSummary = {
+    order_id: orderId,
+    status: order.status,
+    strategy: strategi,
+    allow_expired: policy.allow_expired,
+    lines: [],
+  };
   let allFulfilled = true;
 
   for (const line of lines.rows) {
@@ -127,6 +153,8 @@ export async function allocateOrder(
           where b.site_id = $1 and b.item_id = $2 and b.quality = 'GOOD'
             and (b.qty - b.qty_reserved) > 0
             and (b.serial_id is null or s.status = 'IN_STOCK')
+            -- lot kedaluwarsa tidak boleh dikirim kecuali supervisor menyalakan allow_expired
+            and (${policy.allow_expired ? 'true' : "(l.expiry_date is null or l.expiry_date >= current_date)"})
           order by ${urutan}
           for update of b`,
         [order.site_id, line.item_id],

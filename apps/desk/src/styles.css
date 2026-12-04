@@ -672,3 +672,5 @@ body {
   border: 1px solid var(--pos); border-radius: var(--radius);
   padding: 8px 12px; margin: 10px 0; font-size: var(--fs-sm);
 }
+.badge--warn { background: var(--warn-soft); color: var(--warn-ink); }
+.badge--bad { background: var(--neg-soft); color: var(--neg-ink); }

@@ -36,7 +36,7 @@ type ReceiptDetail = {
 type ItemOpt = { id: string; sku: string; name: string; tracking_mode: string; base_uom: string };
 type SupplierOpt = { id: string; code: string; name: string };
 
-type DraftLine = { item_id: string; qty: string; serials: string; unit_cost: string };
+type DraftLine = { item_id: string; qty: string; serials: string; unit_cost: string; lot_no: string; expiry_date: string };
 
 export function ReceivingPage({
   siteId,
@@ -64,7 +64,7 @@ export function ReceivingPage({
   // form penerimaan baru
   const [poNo, setPoNo] = useState('');
   const [supplierId, setSupplierId] = useState('');
-  const [lines, setLines] = useState<DraftLine[]>([{ item_id: '', qty: '', serials: '', unit_cost: '' }]);
+  const [lines, setLines] = useState<DraftLine[]>([{ item_id: '', qty: '', serials: '', unit_cost: '', lot_no: '', expiry_date: '' }]);
 
   useEffect(() => {
     if (focus) setCari(focus);
@@ -109,6 +109,18 @@ export function ReceivingPage({
       notify('err', 'Isi minimal satu baris barang');
       return;
     }
+    // Server menolak barang ber-lot tanpa nomor lot; lebih baik dicegah di sini
+    // supaya supervisor tidak menunggu jawaban server untuk tahu kesalahannya.
+    const tanpaLot = isi.find((l) => {
+      const mode = items.find((i) => i.id === l.item_id)?.tracking_mode ?? '';
+      const butuhLot = mode === 'LOT' || mode === 'LOT_SERIAL';
+      return butuhLot && !l.lot_no.trim();
+    });
+    if (tanpaLot) {
+      const sku = items.find((i) => i.id === tanpaLot.item_id)?.sku ?? 'barang';
+      notify('err', `${sku} memakai nomor lot — isi nomor lot (dan tanggal kedaluwarsa bila ada)`);
+      return;
+    }
     setBusy(true);
     try {
       const res = await api<{ id: string; receipt_no: string }>('/api/v1/receipts', {
@@ -122,6 +134,8 @@ export function ReceivingPage({
             qty: Number(l.qty),
             uom_code: items.find((i) => i.id === l.item_id)?.base_uom ?? 'PCS',
             unit_cost: l.unit_cost ? Number(l.unit_cost) : undefined,
+            lot_no: l.lot_no.trim() || undefined,
+            expiry_date: l.expiry_date || undefined,
             serials: l.serials
               ? l.serials
                   .split(/[,\n]/)
@@ -133,7 +147,7 @@ export function ReceivingPage({
       });
       notify('ok', `Penerimaan ${res.receipt_no} dibuat — lanjut scan fisik`);
       setPoNo('');
-      setLines([{ item_id: '', qty: '', serials: '', unit_cost: '' }]);
+      setLines([{ item_id: '', qty: '', serials: '', unit_cost: '', lot_no: '', expiry_date: '' }]);
       setVersion((v) => v + 1);
       await buka(res.id);
     } catch (err) {
@@ -252,6 +266,28 @@ export function ReceivingPage({
                 placeholder="harga PO"
               />
             </label>
+            {(items.find((i) => i.id === l.item_id)?.tracking_mode ?? '').includes('LOT') && (
+              <>
+                <label className="field field--tight">
+                  <span>Nomor lot (wajib)</span>
+                  <input
+                    data-testid={`lot-${idx}`}
+                    value={l.lot_no}
+                    onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, lot_no: e.target.value } : x)))}
+                    placeholder="LOT-2026-001"
+                  />
+                </label>
+                <label className="field field--tight">
+                  <span>Kedaluwarsa</span>
+                  <input
+                    data-testid={`expiry-${idx}`}
+                    type="date"
+                    value={l.expiry_date}
+                    onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, expiry_date: e.target.value } : x)))}
+                  />
+                </label>
+              </>
+            )}
             <label className="field field--tight" style={{ flex: 2 }}>
               <span>Nomor seri (pisah koma, wajib untuk barang berseri)</span>
               <input
@@ -275,7 +311,7 @@ export function ReceivingPage({
           <button
             className="btn btn--ghost btn--sm"
             type="button"
-            onClick={() => setLines((prev) => [...prev, { item_id: '', qty: '', serials: '', unit_cost: '' }])}
+            onClick={() => setLines((prev) => [...prev, { item_id: '', qty: '', serials: '', unit_cost: '', lot_no: '', expiry_date: '' }])}
           >
             + Tambah baris
           </button>

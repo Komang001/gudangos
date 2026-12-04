@@ -272,6 +272,16 @@ barang lama menumpuk di belakang karena rute picking selalu melewati bin yang sa
 4. Pilih strategi, klik **Simpan strategi**. Berlaku untuk seluruh gudang dan tercatat di
    Jejak audit sebagai `allocation.policy`.
 
+### Lot kedaluwarsa
+
+- Lot yang **sudah lewat** tanggal kedaluwarsanya **tidak dialokasikan** secara default.
+  Di halaman Urutan ambil barisnya ditandai *dilewati*; jumlahnya tidak dihitung terambil.
+- Kalau memang harus dikeluarkan (pemusnahan, retur ke pemasok), centang
+  **"Izinkan lot kedaluwarsa dialokasikan"** lalu simpan. Lakukan hanya dengan persetujuan
+  atasan, karena barang itu tidak boleh dijual.
+- Penerimaan barang ber-lot **wajib** mengisi nomor lot. Tanggal kedaluwarsa diisi bila ada —
+  tanpa tanggal, barang itu tidak akan pernah didahulukan FEFO.
+
 Aturan yang dipegang:
 
 - **Default FEFO** dan jangan diganti untuk barang berumur simpan (obat, makanan, bahan kimia).
