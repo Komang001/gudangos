@@ -257,6 +257,32 @@ Tekan **Ctrl+K** di dashboard. Satu kotak untuk dua kebutuhan:
 Hasil yang muncul mengikuti izin peran Anda; kalau nomor pesanan tidak muncul, berarti peran Anda
 memang tidak diberi `order.read`.
 
+## C7. Menetapkan strategi pengambilan (FEFO / FIFO / LIFO)
+
+**Di mana:** `/desk` → **Urutan ambil**. Butuh izin `settings.policy` (biasanya supervisor/admin).
+
+Kapan dipakai: saat gudang mulai menyimpan barang yang umur simpannya berbeda-beda, atau saat
+barang lama menumpuk di belakang karena rute picking selalu melewati bin yang sama.
+
+1. Cari barang yang ingin diperiksa, isi qty pesanan bila perlu, klik **Bandingkan**.
+2. Baca tiga kolom: **FEFO** (kedaluwarsa terdekat), **FIFO** (paling lama tersimpan), **LIFO**
+   (paling baru masuk). Kolom yang berlaku ditandai **dipakai sekarang**.
+3. Kalau ketiganya menunjuk bin yang sama, pilihan strategi tidak mengubah apa pun — halaman
+   akan memberi tahu.
+4. Pilih strategi, klik **Simpan strategi**. Berlaku untuk seluruh gudang dan tercatat di
+   Jejak audit sebagai `allocation.policy`.
+
+Aturan yang dipegang:
+
+- **Default FEFO** dan jangan diganti untuk barang berumur simpan (obat, makanan, bahan kimia).
+- **FIFO** cocok untuk barang tanpa kedaluwarsa yang stoknya menumpuk.
+- **LIFO** hanya untuk kasus khusus (mis. barang yang ditumpuk dan yang teratas paling mudah
+  diambil). Untuk barang bernilai tinggi, LIFO memperbesar risiko stok tua tertinggal.
+- Mengubah strategi **tidak** mengubah qty maupun nilai persediaan — hanya urutan pengambilan.
+- Setelah mengganti strategi, periksa satu pesanan nyata: buka **Pesanan** → alokasikan → lihat
+  bin yang dipilih pada kolom picks. Kalau bin-nya tidak sesuai harapan, periksa `received_at`
+  slot tersebut (stok yang pernah kosong lalu terisi lagi akan dianggap baru).
+
 ## C1. Transfer antar gudang
 
 **Di mana:** `/desk` → **Transfer & retur** → tab *Transfer*

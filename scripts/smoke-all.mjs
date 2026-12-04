@@ -23,6 +23,7 @@ const suites = [
   ['smoke-scan-inbound', 'scan penerimaan & putaway + kebijakan per gudang'],
   ['smoke-counting', 'cycle count + approval (butuh stok dari inbound)'],
   ['smoke-transfers-returns', 'transfer antar gudang + retur pelanggan'],
+  ['smoke-allocation', 'strategi pengambilan FEFO/FIFO/LIFO dari database'],
   ['smoke-outbound', 'alokasi, wave picking, shipment'],
   ['smoke-partial', 'kirim sebagian, short pick, backorder'],
   ['smoke-valuation', 'nilai persediaan moving average + shrinkage'],

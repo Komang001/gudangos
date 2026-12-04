@@ -711,6 +711,47 @@ node apps/api/scripts/smoke-charts.mjs                  # 28 asersi, termasuk co
 python apps/desk/scripts/ui-check-charts.py             # 14 kolom hari, 4 ember aging, tooltip & aria-label
 ```
 
+## Strategi pengambilan: FEFO (default), FIFO, LIFO
+
+Barang yang diambil lebih dulu ditentukan oleh `allocation_policy` di database — **bukan** ditulis
+di kode. Default-nya **FEFO** (yang paling dekat kedaluwarsa), karena untuk barang berumur simpan
+itu satu-satunya pilihan yang aman.
+
+```
+FEFO             kedaluwarsa terdekat  →  lalu yang paling lama tersimpan
+FIFO             paling awal masuk ke bin
+LIFO             paling akhir masuk ke bin
+NEAREST_LOCATION ikut rute picking (pick_order)
+CONSOLIDATE      ambil dari sesedikit mungkin bin
+```
+
+Cara memakai:
+
+1. Dashboard → **Urutan ambil** (`/desk`, menu "Urutan ambil").
+2. Cari barang, isi qty pesanan (opsional), klik **Bandingkan**.
+3. Tiga kolom FEFO/FIFO/LIFO tampil berdampingan: bin mana yang diambil, berapa, tanggal
+   kedaluwarsa, dan kapan stok masuk. Kolom yang berlaku ditandai "dipakai sekarang".
+4. Pilih strategi lalu **Simpan strategi** (butuh izin `settings.policy`). Berlaku untuk seluruh
+   gudang; alokasi pesanan berikutnya langsung mengikuti.
+
+Lewat API:
+
+```bash
+curl -s "$BASE/api/v1/allocation/compare?site_id=$SITE&item_id=$ITEM&qty=10" -H "authorization: Bearer $TOKEN"
+curl -s -X PUT "$BASE/api/v1/allocation/policy" -H "authorization: Bearer $TOKEN"      -H 'content-type: application/json'      -d '{"site_id":"'$SITE'","strategy":"FIFO","name":"FIFO gudang"}'
+```
+
+Catatan yang mudah salah:
+
+- **FIFO/LIFO butuh penanda waktu masuk.** Itu diambil dari `inventory_balance.received_at`
+  (migrasi `0016`), yang **direset** ketika sebuah slot pernah kosong lalu terisi lagi — barang
+  yang datang sekarang memang lebih baru.
+- Mengubah strategi **tidak** mengubah stok maupun nilai persediaan; ia hanya menentukan bin
+  mana yang diambil lebih dulu. Valuasi tetap **moving average**.
+- Hanya satu policy aktif per gudang. Perubahan tercatat di `audit_log` (`allocation.policy`).
+- Kalau FEFO dipakai untuk barang tanpa tanggal kedaluwarsa, urutannya menjadi "paling lama
+  tersimpan lebih dulu" — praktis FIFO, dengan rute picking sebagai penentu akhir.
+
 ## Notifikasi operasional (yang tidak boleh menunggu dibuka)
 
 Sebelum ini, approval menunggu dan stok menipis hanya terlihat kalau seseorang membuka menu yang tepat. Sekarang:

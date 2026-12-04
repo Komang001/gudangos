@@ -72,7 +72,15 @@ export async function postMovement(
     if (newQty < 0) {
       throw Object.assign(new Error('Stok tidak cukup pada lokasi tersebut'), { status: 409, code: 'insufficient_stock' });
     }
-    await c.query(`update inventory_balance set qty = $1 where id = $2`, [newQty, balanceId]);
+    await c.query(
+      // received_at hanya direset kalau slot yang tadinya kosong terisi lagi:
+      // barang yang datang sekarang memang lebih baru daripada isi sebelumnya.
+      `update inventory_balance
+          set qty = $1,
+              received_at = case when $1 > 0 and qty <= 0 then now() else received_at end
+        where id = $2`,
+      [newQty, balanceId],
+    );
   } else {
     if (input.qtyDelta < 0) {
       throw Object.assign(new Error('Tidak ada saldo pada slot ini'), { status: 409, code: 'no_balance' });

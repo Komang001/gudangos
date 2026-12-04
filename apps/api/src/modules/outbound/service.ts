@@ -15,6 +15,8 @@ export type AllocLine = {
 export type AllocSummary = {
   order_id: string;
   status: string;
+  /** strategi pengambilan yang benar-benar dipakai (dari allocation_policy) */
+  strategy: string;
   lines: {
     sku: string;
     ordered: number;
@@ -25,10 +27,49 @@ export type AllocSummary = {
   }[];
 };
 
+export type StrategiAlokasi = 'FEFO' | 'FIFO' | 'LIFO' | 'NEAREST_LOCATION' | 'CONSOLIDATE';
+
+/**
+ * Urutan pengambilan per strategi.
+ *
+ * Nilainya tetap (bukan dari input pengguna), jadi aman disisipkan ke SQL. Setiap urutan
+ * selalu diakhiri `loc.pick_order` supaya rute jalan operator tetap menentukan saat dua
+ * slot setara — hasilnya bisa diprediksi, bukan acak.
+ */
+export const URUTAN_STRATEGI: Record<StrategiAlokasi, string> = {
+  // FEFO: yang paling dekat kedaluwarsa lebih dulu, lalu yang lebih lama tersimpan
+  FEFO: 'l.expiry_date asc nulls last, b.received_at asc, loc.pick_order asc, b.qty desc',
+  // FIFO: yang paling awal masuk lebih dulu
+  FIFO: 'b.received_at asc, l.expiry_date asc nulls last, loc.pick_order asc',
+  // LIFO: yang paling akhir masuk lebih dulu
+  LIFO: 'b.received_at desc, l.expiry_date asc nulls last, loc.pick_order asc',
+  // NEAREST_LOCATION: ikut rute picking saja
+  NEAREST_LOCATION: 'loc.pick_order asc, l.expiry_date asc nulls last, b.received_at asc',
+  // CONSOLIDATE: ambil dari sesedikit mungkin bin
+  CONSOLIDATE: 'b.qty desc, loc.pick_order asc, l.expiry_date asc nulls last',
+};
+
+/** Strategi aktif untuk sebuah gudang; jatuh ke FEFO kalau belum diatur. */
+export async function strategiAlokasi(c: pg.PoolClient, siteId: string): Promise<StrategiAlokasi> {
+  const res = await c.query<{ strategy: StrategiAlokasi }>(
+    `select strategy::text as strategy
+       from allocation_policy
+      where site_id = $1 and is_active
+      order by priority asc, name asc
+      limit 1`,
+    [siteId],
+  );
+  const s = res.rows[0]?.strategy;
+  return s && s in URUTAN_STRATEGI ? s : 'FEFO';
+}
+
 /**
  * Mesin alokasi stok.
- * Urutan pengambilan mengikuti allocation_policy (default FEFO) lalu rute picking:
- * expiry terdekat -> bin dengan pick_order terkecil -> qty tersedia terbesar.
+ *
+ * Urutan pengambilan **dibaca dari `allocation_policy`** (default FEFO). Sebelumnya urutan
+ * FEFO ditulis langsung di query, sehingga mengubah tabel policy tidak berpengaruh apa pun —
+ * sekarang strategi benar-benar data, bukan komentar.
+ *
  * Stok yang dialokasikan menaikkan qty_reserved sehingga tidak bisa dipakai order lain.
  */
 export async function allocateOrder(
@@ -58,7 +99,10 @@ export async function allocateOrder(
     [orderId],
   );
 
-  const result: AllocSummary = { order_id: orderId, status: order.status, lines: [] };
+  const strategi = await strategiAlokasi(c, order.site_id);
+  const urutan = URUTAN_STRATEGI[strategi];
+
+  const result: AllocSummary = { order_id: orderId, status: order.status, strategy: strategi, lines: [] };
   let allFulfilled = true;
 
   for (const line of lines.rows) {
@@ -67,7 +111,7 @@ export async function allocateOrder(
     let allocatedNow = 0;
 
     if (need > 0) {
-      // Kandidat stok: hanya GOOD, hanya serial berstatus IN_STOCK, urut FEFO lalu rute.
+      // Kandidat stok: hanya GOOD, hanya serial berstatus IN_STOCK, urut sesuai strategi gudang.
       const candidates = await c.query<{
         balance_id: string; location_id: string; location_code: string; lot_id: string | null;
         serial_id: string | null; serial_no: string | null; expiry_date: string | null; avail: number;
@@ -83,7 +127,7 @@ export async function allocateOrder(
           where b.site_id = $1 and b.item_id = $2 and b.quality = 'GOOD'
             and (b.qty - b.qty_reserved) > 0
             and (b.serial_id is null or s.status = 'IN_STOCK')
-          order by l.expiry_date asc nulls last, loc.pick_order asc, b.qty desc
+          order by ${urutan}
           for update of b`,
         [order.site_id, line.item_id],
       );

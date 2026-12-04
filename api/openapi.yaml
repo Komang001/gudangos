@@ -1096,6 +1096,68 @@ paths:
                 apply: { type: boolean, default: false }
       responses:
         '200': { description: Hasil analisa ABC }
+  /api/v1/allocation/policy:
+    get:
+      tags: [alokasi]
+      summary: Strategi pengambilan stok yang berlaku di sebuah gudang
+      description: |
+        Strategi disimpan di tabel `allocation_policy` dan dibaca mesin alokasi setiap kali
+        sebuah pesanan dialokasikan. Urutan yang tersedia:
+
+        * `FEFO` (default) — kedaluwarsa terdekat lebih dulu, lalu yang paling lama tersimpan
+        * `FIFO` — yang paling awal masuk ke bin lebih dulu
+        * `LIFO` — yang paling akhir masuk lebih dulu
+        * `NEAREST_LOCATION` — mengikuti rute picking (`location.pick_order`)
+        * `CONSOLIDATE` — mengambil dari sesedikit mungkin bin
+
+        Hanya satu policy aktif per gudang. Kalau belum ada policy aktif, dipakai `FEFO`.
+        Batas waktu "masuk" diambil dari `inventory_balance.received_at`, yang direset ketika
+        sebuah slot pernah kosong lalu terisi lagi.
+      parameters:
+        - { in: query, name: site_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: '{ site_id, strategy, policies[], pilihan[] }' }
+        '400': { description: 'site_id tidak dikirim' }
+    put:
+      tags: [alokasi]
+      summary: Tetapkan strategi pengambilan untuk sebuah gudang (butuh settings.policy)
+      description: |
+        Menulis/mengaktifkan satu policy. Policy lain di gudang yang sama dinonaktifkan supaya
+        urutan picking tidak ambigu, dan perubahan dicatat di `audit_log` dengan aksi
+        `allocation.policy`. Mengubah strategi **tidak** mengubah stok maupun nilai persediaan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, strategy]
+              properties:
+                site_id: { type: string, format: uuid }
+                strategy: { type: string, enum: [FEFO, FIFO, LIFO, NEAREST_LOCATION, CONSOLIDATE] }
+                name: { type: string, minLength: 3, maxLength: 80 }
+      responses:
+        '200': { description: '{ id, name, strategy }' }
+        '403': { description: 'Tidak punya izin settings.policy' }
+  /api/v1/allocation/compare:
+    get:
+      tags: [alokasi]
+      summary: Bandingkan urutan FEFO, FIFO, dan LIFO untuk satu barang
+      description: |
+        Mengembalikan tiga daftar urutan pengambilan yang berdampingan, dihitung dari data yang
+        sama dengan mesin alokasi (`lot.expiry_date`, `inventory_balance.received_at`,
+        `location.pick_order`). Dipakai halaman **Urutan pengambilan** di dashboard supaya
+        keputusan strategi diambil dengan melihat akibatnya, bukan dari teori.
+
+        Kalau `qty` dikirim, kolom `akan_diambil` menghitung pembagian bertahap sampai qty
+        terpenuhi; kalau tidak, seluruh stok tersedia dianggap akan diambil.
+      parameters:
+        - { in: query, name: site_id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: item_id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: qty, schema: { type: number, minimum: 0 } }
+      responses:
+        '200': { description: '{ item, strategy, qty_diminta, jumlah_slot, urutan: { FEFO[], FIFO[], LIFO[] } }' }
+        '404': { description: 'Barang tidak ditemukan di tenant ini' }
   /api/v1/notifications:
     get:
       tags: [notifikasi]

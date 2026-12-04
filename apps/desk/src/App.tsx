@@ -9,13 +9,14 @@ import { QuarantinePage } from './QuarantinePage';
 import { SessionsPage } from './SessionsPage';
 import { ReceivingPage } from './ReceivingPage';
 import { ValuationPage } from './ValuationPage';
+import { AllocationPage } from './AllocationPage';
 import { AuditPage } from './AuditPage';
 import { ApprovalAgingChart, ThroughputChart, TypeComposition } from './Charts';
 import { NotificationBell } from './NotificationBell';
 import { CommandPalette } from './CommandPalette';
 import { temaAwal, terapkanTema, type Tema } from './theme';
 
-type Page = 'ringkasan' | 'terima' | 'nilai' | 'audit' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses';
+type Page = 'ringkasan' | 'terima' | 'nilai' | 'audit' | 'master' | 'stok' | 'tugas' | 'persetujuan' | 'isiulang' | 'kedaluwarsa' | 'slotting' | 'pesanan' | 'movement' | 'quarantine' | 'sessions' | 'akses' | 'alokasi';
 
 const PAGE_TITLE: Record<Page, string> = {
   ringkasan: 'Ringkasan operasi',
@@ -34,6 +35,7 @@ const PAGE_TITLE: Record<Page, string> = {
   quarantine: 'Karantina & pelepasan QC',
   sessions: 'Sesi & perangkat',
   akses: 'Akses & peran (RBAC)',
+  alokasi: 'Urutan pengambilan (FEFO/FIFO/LIFO)',
 };
 
 const PALETTE_PAGES: { key: Page; label: string; hint?: string; perm?: string }[] = [
@@ -47,6 +49,7 @@ const PALETTE_PAGES: { key: Page; label: string; hint?: string; perm?: string }[
   { key: 'nilai', label: 'Nilai persediaan', hint: 'moving average & kerugian', perm: 'report.read' },
   { key: 'isiulang', label: 'Isi ulang bin picking', hint: 'saran replenishment' },
   { key: 'kedaluwarsa', label: 'Kedaluwarsa & FEFO', hint: 'lot mendekati tanggal' },
+  { key: 'alokasi', label: 'Urutan pengambilan', hint: 'bandingkan FEFO, FIFO, LIFO', perm: 'inventory.read' },
   { key: 'slotting', label: 'Slotting ABC', hint: 'kelas barang per bin' },
   { key: 'movement', label: 'Transfer & retur', hint: 'antar gudang, retur pelanggan', perm: 'inventory.read' },
   { key: 'quarantine', label: 'Karantina & QC', hint: 'barang ditahan sampai lulus', perm: 'inventory.read' },
@@ -217,6 +220,9 @@ export default function App() {
           <NavItem active={page === 'isiulang'} onClick={() => setPage('isiulang')} label="Isi ulang" />
           <NavItem active={page === 'kedaluwarsa'} onClick={() => setPage('kedaluwarsa')} label="Kedaluwarsa" />
           <NavItem active={page === 'slotting'} onClick={() => setPage('slotting')} label="Slotting ABC" />
+          {can('inventory.read') && (
+            <NavItem active={page === 'alokasi'} onClick={() => setPage('alokasi')} label="Urutan ambil" />
+          )}
           <NavItem active={page === 'pesanan'} onClick={() => setPage('pesanan')} label="Pesanan" />
           {can('inventory.read') && (
             <NavItem active={page === 'movement'} onClick={() => setPage('movement')} label="Transfer & retur" />
@@ -331,6 +337,7 @@ export default function App() {
             />
           )}
           {siteId && page === 'nilai' && <ValuationPage siteId={siteId} />}
+          {siteId && page === 'alokasi' && <AllocationPage siteId={siteId} can={can} />}
           {page === 'audit' && <AuditPage notify={notify} />}
           {siteId && page === 'pesanan' && <OrdersPage {...ctx} focus={focusKode} />}
           {siteId && page === 'movement' && (
