@@ -121,16 +121,24 @@ def skenario(pw):
     page.screenshot(path=str(OUT / "01-urutan-pengambilan.png"), full_page=True)
 
     # --- lot kedaluwarsa: penanda & izin -----------------------------------
-    kartu_hal.locator("[aria-label='Cari barang untuk dibandingkan']").fill("FMC-OIL-003")
-    kartu_hal.get_by_role("button", name="Cari", exact=True).click()
-    page.wait_for_selector("[data-testid=hasil-cari] .chip", timeout=10000)
-    page.locator("[data-testid=hasil-cari] .chip").first.click()
-    page.wait_for_selector("[data-testid=tabel-urutan]", timeout=10000)
+    # Cari barang yang lot-nya benar-benar punya tanggal kedaluwarsa. Di database uji yang
+    # baru dimigrasi belum tentu ada; kalau tidak ada, penanda dilewati dengan catatan —
+    # pembuktian algoritmanya ada di smoke-allocation (yang membuat lot lewat & aman sendiri).
+    _, expiring = call("GET", f"/api/v1/inventory/expiring?days=365&site_id={site_id}", token)
+    lot_exp = [d for d in (expiring.get("data") or []) if d.get("expiry_date")]
+    if not lot_exp:
+        print("  lewat  tidak ada lot ber-tanggal kedaluwarsa di database ini — penanda dilewati")
+    else:
+        kartu_hal.locator("[aria-label='Cari barang untuk dibandingkan']").fill(lot_exp[0]["sku"])
+        kartu_hal.get_by_role("button", name="Cari", exact=True).click()
+        page.wait_for_selector("[data-testid=hasil-cari] .chip", timeout=10000)
+        page.locator("[data-testid=hasil-cari] .chip").first.click()
+        page.wait_for_selector("[data-testid=tabel-urutan]", timeout=10000)
 
-    badge = page.locator("[data-strategi] .badge--bad, [data-strategi] .badge--warn").first
-    must(badge.count() > 0, "lot berkedaluwarsa ditandai di tabel", badge.count())
-    if badge.count() > 0:
-        must("lewat" in badge.inner_text() or "hari" in badge.inner_text(), "penanda menyebut sisa/lewat hari", badge.inner_text())
+        badge = page.locator("[data-strategi] .badge--bad, [data-strategi] .badge--warn").first
+        must(badge.count() > 0, "lot berkedaluwarsa ditandai di tabel", badge.count())
+        if badge.count() > 0:
+            must("lewat" in badge.inner_text() or "hari" in badge.inner_text(), "penanda menyebut sisa/lewat hari", badge.inner_text())
 
     izin = page.locator("[data-testid=izinkan-kedaluwarsa] input[type=checkbox]")
     must(izin.count() == 1, "ada pilihan mengizinkan lot kedaluwarsa")
