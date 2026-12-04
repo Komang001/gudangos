@@ -75,9 +75,11 @@ export async function postMovement(
     await c.query(
       // received_at hanya direset kalau slot yang tadinya kosong terisi lagi:
       // barang yang datang sekarang memang lebih baru daripada isi sebelumnya.
+      // Cast eksplisit wajib: tanpa `::numeric`, Postgres menduga $1 sebagai integer dari
+      // `$1 > 0` lalu bentrok dengan tipe kolom numeric -> 42P08 "integer versus numeric".
       `update inventory_balance
-          set qty = $1,
-              received_at = case when $1 > 0 and qty <= 0 then now() else received_at end
+          set qty = $1::numeric,
+              received_at = case when $1::numeric > 0 and qty <= 0 then now() else received_at end
         where id = $2`,
       [newQty, balanceId],
     );
