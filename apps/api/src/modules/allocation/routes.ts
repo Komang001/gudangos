@@ -198,7 +198,7 @@ export async function allocationRoutes(app: FastifyInstance) {
         item: item[0],
         strategy: aktif,
         qty_diminta: butuh,
-        slots: slots.length,
+        jumlah_slot: slots.length,
         urutan: {
           FEFO: daftar('FEFO'),
           FIFO: daftar('FIFO'),

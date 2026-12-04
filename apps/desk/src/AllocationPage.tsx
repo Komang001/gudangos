@@ -214,7 +214,18 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
           <p className="muted">
             <strong>{banding.item.sku}</strong> {banding.item.name} — {banding.jumlah_slot} slot berisi stok
             {banding.qty_diminta ? `, diminta ${jumlah(banding.qty_diminta)}` : ''}. Angka dalam kurung: diambil / tersedia.
-            {samaSemua && ' Ketiga urutan menghasilkan bin yang sama untuk barang ini, jadi pilihan strategi tidak mengubah hasil.'}
+            {samaSemua &&
+              ' Ketiga urutan menunjuk bin yang sama karena semua slot barang ini punya waktu masuk dan tanggal kedaluwarsa yang sama — jadi pilihan strategi memang tidak mengubah hasil untuk barang ini.'}
+          </p>
+
+          <p data-testid="rencana-ambil">
+            Dengan strategi <strong>{banding.strategy}</strong>
+            {banding.qty_diminta ? ` untuk ${jumlah(banding.qty_diminta)} unit` : ''} pesanan akan mengambil:{' '}
+            {(banding.urutan[banding.strategy as 'FEFO' | 'FIFO' | 'LIFO'] ?? [])
+              .filter((b) => b.akan_diambil > 0)
+              .map((b) => `${b.bin} ${jumlah(b.akan_diambil)}`)
+              .join(', ') || 'belum ada stok tersedia'}
+            .
           </p>
 
           <div className="grid grid--3" data-testid="tabel-urutan">
@@ -231,6 +242,7 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
                       <th>Bin</th>
                       <th>Ambil</th>
                       <th>Exp</th>
+                      <th>Masuk</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -245,18 +257,18 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
                           {jumlah(b.akan_diambil)} <span className="muted">({jumlah(b.tersedia)})</span>
                         </td>
                         <td>{tanggal(b.kedaluwarsa)}</td>
+                        <td>{tanggal(b.masuk)}</td>
                       </tr>
                     ))}
                     {(banding.urutan[s] ?? []).length === 0 && (
                       <tr>
-                        <td colSpan={4} className="muted">
+                        <td colSpan={5} className="muted">
                           Tidak ada stok tersedia.
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
-                <p className="muted small">Masuk: {(banding.urutan[s] ?? []).map((b) => `${b.bin} ${tanggal(b.masuk)}`).join(' · ') || '—'}</p>
               </div>
             ))}
           </div>
