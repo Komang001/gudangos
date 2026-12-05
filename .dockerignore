@@ -1,0 +1,12 @@
+# Yang tidak dibutuhkan di dalam image
+node_modules
+**/node_modules
+**/dist
+.local
+.git
+.github
+docs/*.docx
+*.md
+!apps/api/**/*.md
+*.log
+.DS_Store

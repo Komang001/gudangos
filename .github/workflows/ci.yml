@@ -235,3 +235,71 @@ jobs:
       - name: Log API bila gagal
         if: failure()
         run: tail -100 "$RUNNER_TEMP/api.log" || true
+
+  # ---------------------------------------------------------------------------
+  # Container: bukti aplikasi jalan di Linux (server/PaaS), bukan hanya di laptop.
+  # Job ini juga yang menjaga Dockerfile tetap benar — tanpa ini, file itu hanya
+  # harapan sampai seseorang mencoba deploy dan gagal di menit terakhir.
+  # ---------------------------------------------------------------------------
+  docker:
+    name: Container Linux (build + jalankan + uji)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ***
+          POSTGRES_DB: gudangos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bangun image
+        run: docker build -t gudangos:ci .
+
+      - name: Jalankan container (migrasi + akun + data demo otomatis)
+        run: |
+          set -euo pipefail
+          docker run -d --name gudangos --network host \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e JWT_SECRET="$JWT_SECRET" \
+            -e SEED_DEMO=1 \
+            gudangos:ci
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8080/health > /dev/null 2>&1; then
+              echo "container sehat setelah $i detik"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "container tidak sehat"; docker logs gudangos; exit 1
+
+      - name: Halaman & login dari dalam container
+        run: |
+          set -euo pipefail
+          for path in /desk / /health; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080${path}")
+            echo "$path -> $code"
+            test "$code" = "200"
+          done
+          token=$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/auth/login \
+            -H 'content-type: application/json' \
+            -d '{"email":"admin@gudangos.local","password":"Admin#12345"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+          test -n "$token"
+          curl -fsS http://127.0.0.1:8080/api/v1/inventory/available -H "authorization: Bearer $token" > /dev/null
+          echo "login + data demo terbaca"
+
+      - name: Uji strategi alokasi terhadap container
+        run: |
+          cd apps/api && npm ci --no-audit --no-fund && cd ../..
+          API_BASE=http://127.0.0.1:8080 DATABASE_URL="$DATABASE_URL" node apps/api/scripts/smoke-allocation.mjs
+
+      - name: Log container bila gagal
+        if: failure()
+        run: docker logs gudangos 2>&1 | tail -80 || true

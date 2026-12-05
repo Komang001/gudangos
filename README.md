@@ -711,6 +711,29 @@ node apps/api/scripts/smoke-charts.mjs                  # 28 asersi, termasuk co
 python apps/desk/scripts/ui-check-charts.py             # 14 kolom hari, 4 ember aging, tooltip & aria-label
 ```
 
+## Deploy ke internet (tanpa laptop menyala)
+
+Satu container menyajikan API + dashboard (`/desk`) + PWA operator (`/`) sekaligus, jadi cukup
+satu layanan web:
+
+```bash
+docker build -t gudangos .
+docker run -d -p 8080:8080   -e DATABASE_URL="postgresql://...?sslmode=require"   -e JWT_SECRET="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"   -e SEED_DEMO=1 gudangos
+```
+
+Saat pertama hidup, container menjalankan migrasi (tercatat di `schema_migration`, jadi deploy
+ulang tidak mengulang), membuat akun demo, lalu mengisi data demo **hanya kalau database masih
+kosong**.
+
+Langkah lengkap per penyedia (Render, Koyeb, Cloud Run) + Postgres gratis Neon:
+**[docs/06-deploy.md](docs/06-deploy.md)**.
+
+Yang perlu diketahui sebelum memakai tier gratis untuk operasional nyata:
+
+- layanan gratis **tidur** saat sepi (Render 15 menit, cold start 30–60 detik);
+- disk container **sementara** — hasil backup ikut hilang saat redeploy;
+- kamera PWA hanya aktif di **HTTPS** (semua penyedia di atas sudah memberi HTTPS).
+
 ## Strategi pengambilan: FEFO (default), FIFO, LIFO
 
 Barang yang diambil lebih dulu ditentukan oleh `allocation_policy` di database — **bukan** ditulis
