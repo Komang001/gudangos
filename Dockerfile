@@ -31,7 +31,7 @@ RUN apt-get update \
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
-    PORT=8080 \
+    PORT=7860 \
     UV_THREADPOOL_SIZE=8
 
 WORKDIR /app
@@ -52,7 +52,7 @@ RUN useradd -m -u 10001 app \
  && chown -R app:app /app/.local
 USER app
 
-EXPOSE 8080
+EXPOSE 7860
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${PORT}/health" > /dev/null || exit 1

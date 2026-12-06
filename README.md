@@ -1,4 +1,22 @@
+---
+title: GudangOS
+emoji: 📦
+colorFrom: teal
+colorTo: slate
+sdk: docker
+app_port: 7860
+pinned: false
+license: mit
+short_description: WMS GudangOS — stok, picking, opname, audit
+---
+
 # GudangOS
+
+> **Space ini menjalankan GudangOS.** Buka `/desk` untuk dashboard supervisor dan `/` untuk
+> PWA operator (HP). Akun demo: `admin@gudangos.local` / `Admin#12345`, atau
+> `reviewer@gudangos.local` / `Lihat#2026Gudang` untuk hanya melihat.
+> Variabel yang wajib diisi di *Settings → Variables and secrets*: `DATABASE_URL` (secret),
+> `JWT_SECRET` (secret), `SEED_DEMO=1` (variable).
 
 Warehouse Management System untuk gudang barang bernilai tinggi (elektronik, spare part) — model data universal (NONE / LOT / SERIAL / LOT_SERIAL), stok berbasis ledger append-only, aturan putaway/alokasi sebagai data, dan API-first.
 
