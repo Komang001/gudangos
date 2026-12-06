@@ -266,11 +266,7 @@ jobs:
       - name: Jalankan container (migrasi + akun + data demo otomatis)
         run: |
           set -euo pipefail
-          docker run -d --name gudangos --network host \
-            -e DATABASE_URL="$DATABASE_URL" \
-            -e JWT_SECRET="$JWT_SECRET" \
-            -e SEED_DEMO=1 \
-            gudangos:ci
+          docker run -d --name gudangos --network host -e PORT=8080 -e DATABASE_URL="$DATABASE_URL" -e JWT_SECRET="$JWT_SECRET" -e SEED_DEMO=1 gudangos:ci
           for i in $(seq 1 90); do
             if curl -fsS http://127.0.0.1:8080/health > /dev/null 2>&1; then
               echo "container sehat setelah $i detik"
