@@ -1,22 +1,5 @@
----
-title: GudangOS
-emoji: 📦
-colorFrom: teal
-colorTo: slate
-sdk: docker
-app_port: 7860
-pinned: false
-license: mit
-short_description: WMS GudangOS — stok, picking, opname, audit
----
-
 # GudangOS
 
-> **Space ini menjalankan GudangOS.** Buka `/desk` untuk dashboard supervisor dan `/` untuk
-> PWA operator (HP). Akun demo: `admin@gudangos.local` / `Admin#12345`, atau
-> `reviewer@gudangos.local` / `Lihat#2026Gudang` untuk hanya melihat.
-> Variabel yang wajib diisi di *Settings → Variables and secrets*: `DATABASE_URL` (secret),
-> `JWT_SECRET` (secret), `SEED_DEMO=1` (variable).
 
 Warehouse Management System untuk gudang barang bernilai tinggi (elektronik, spare part) — model data universal (NONE / LOT / SERIAL / LOT_SERIAL), stok berbasis ledger append-only, aturan putaway/alokasi sebagai data, dan API-first.
 
@@ -473,7 +456,6 @@ Perilaku penting:
 
 Menu **Sesi & perangkat** di `/desk` menampilkan sesi Anda (dengan penanda "ini"), tombol cabut per sesi, "cabut semua sesi lain", dan untuk admin: pilih pengguna → lihat sesinya → cabut semuanya.
 
-> Catatan migrasi: token yang terbit sebelum migrasi `0009_sessions.sql` tidak punya `jti`, sehingga ditolak dengan `session_required`. Semua klien perlu login sekali lagi setelah upgrade — ini disengaja agar tidak ada token "liar" yang tidak bisa dicabut.
 
 ### Verifikasi
 
