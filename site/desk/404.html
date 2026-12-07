@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f172a" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>GudangOS · Dashboard Supervisor</title>
+    <script type="module" crossorigin src="/desk/assets/index-BrqnjRKw.js"></script>
+    <link rel="stylesheet" crossorigin href="/desk/assets/index-k4vCjpmn.css">
+  </head>
+  <body>
+    <script>
+      // tema dibaca sebelum React dimuat supaya tidak ada kilatan putih di mode gelap
+      try {
+        var t = localStorage.getItem('gudangos.tema');
+        if (t !== 'gelap' && t !== 'terang') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'gelap' : 'terang';
+        }
+        document.documentElement.dataset.tema = t;
+      } catch (e) {}
+    </script>
+    <div id="root"></div>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="GudangOS">
+  <rect width="512" height="512" rx="96" fill="#0f766e"/>
+  <g fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M96 208 256 112l160 96"/>
+    <path d="M136 232v152h240V232"/>
+    <path d="M136 384h240"/>
+    <path d="M212 312h88v72h-88z"/>
+  </g>
+  <circle cx="256" cy="256" r="24" fill="#5eead4"/>
+</svg>

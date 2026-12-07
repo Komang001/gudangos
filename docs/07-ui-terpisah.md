@@ -117,3 +117,23 @@ docker run -d --name gudangos --restart unless-stopped -p 8080:8080 \
 
 Image-nya sudah diterbitkan otomatis setiap push ke `master` (lihat workflow
 *Terbitkan image*), jadi di server tidak perlu membangun apa pun.
+
+## Alternatif tercepat: Netlify Drop (tanpa build config)
+
+Kalau tidak ingin menyambungkan repo, folder siap-unggah bisa dibuat di laptop:
+
+```powershell
+cd C:\IndustrialProgrammer\gudangos
+$tun = "https://xxxx.trycloudflare.com"
+$env:VITE_BASE="/"; $env:VITE_API_BASE=$tun; npm run --prefix apps/web build
+$env:VITE_BASE="/desk/"; $env:VITE_API_BASE=$tun; npm run --prefix apps/desk build
+rmdir /s /q site; mkdir site\desk
+xcopy /e /i /y apps\web\dist site
+xcopy /e /i /y apps\desk\dist site\desk
+copy site\index.html site\404.html
+copy site\desk\index.html site\desk\404.html
+```
+
+Lalu <https://app.netlify.com/drop> → login dengan **GitHub** → tarik folder `site` ke halaman itu.
+Alamat `https://<acak>.netlify.app` langsung aktif. CORS sudah mengizinkan `*.netlify.app`, jadi
+tidak perlu mengubah apa pun di sisi API.

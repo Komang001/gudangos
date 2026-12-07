@@ -92,8 +92,17 @@ const corsAsal = (process.env.CORS_ORIGINS ?? '')
   .map((s) => s.trim())
   .filter(Boolean);
 
+/**
+ * Origin yang diizinkan boleh ditulis persis (`https://komang001.github.io`) atau dengan
+ * wildcard domain (`*.netlify.app`). Wildcard dipakai karena alamat situs statis gratis
+ * (Netlify/Cloudflare Pages) berubah-ubah setiap project baru — menambahkannya satu per satu
+ * berarti API harus di-restart setiap kali mencoba hosting baru.
+ */
+const cocok = (origin: string): boolean =>
+  corsAsal.some((pola) => (pola.startsWith('*.') ? origin.endsWith(pola.slice(1)) : origin === pola));
+
 await app.register(cors, {
-  origin: corsAsal.length > 0 ? corsAsal : false,
+  origin: corsAsal.length > 0 ? (origin, cb) => cb(null, !origin || cocok(origin)) : false,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['authorization', 'content-type', 'if-none-match'],
   exposedHeaders: ['content-disposition'],
