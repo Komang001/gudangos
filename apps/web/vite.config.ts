@@ -10,6 +10,9 @@ const root = path.dirname(fileURLToPath(import.meta.url));
  * Menyuntik daftar precache ke dist/sw.js setelah build.
  * Tanpa ini, reload saat offline hanya mendapat index.html tanpa JS/CSS -> layar kosong.
  */
+/** Prefix aset; di GitHub Pages UI berada di /<repo>/, bukan di akar domain. */
+const BASE = process.env.VITE_BASE ?? '/';
+
 function injectPrecache() {
   return {
     name: 'gudangos-inject-precache',
@@ -20,9 +23,9 @@ function injectPrecache() {
 
       const assetsDir = path.join(dist, 'assets');
       const assets = fs.existsSync(assetsDir)
-        ? fs.readdirSync(assetsDir).map((f) => `/assets/${f}`)
+        ? fs.readdirSync(assetsDir).map((f) => `${BASE}assets/${f}`)
         : [];
-      const list = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', ...assets];
+      const list = [BASE, `${BASE}index.html`, `${BASE}manifest.webmanifest`, `${BASE}icon.svg`, ...assets];
 
       const sw = fs.readFileSync(swPath, 'utf8').replace('__PRECACHE__', JSON.stringify(list));
       fs.writeFileSync(swPath, sw);
@@ -33,6 +36,7 @@ function injectPrecache() {
 
 export default defineConfig({
   plugins: [react(), injectPrecache()],
+  base: BASE,
   server: {
     host: '127.0.0.1',
     port: 5173,

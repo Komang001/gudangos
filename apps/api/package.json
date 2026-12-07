@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@fastify/cors": "^11.4.3",
     "bwip-js": "^4.11.4",
     "fastify": "^5.2.0",
     "pg": "^8.13.1",

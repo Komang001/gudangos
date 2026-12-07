@@ -12,7 +12,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
 // Service worker: supaya aplikasi tetap terbuka saat jaringan gudang putus.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
       /* registrasi gagal bukan alasan untuk menghentikan aplikasi */
     });
   });

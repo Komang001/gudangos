@@ -711,6 +711,18 @@ node apps/api/scripts/smoke-charts.mjs                  # 28 asersi, termasuk co
 python apps/desk/scripts/ui-check-charts.py             # 14 kolom hari, 4 ember aging, tooltip & aria-label
 ```
 
+## UI dipisah dari API (hosting statis + API terpisah)
+
+UI bisa diterbitkan sebagai situs biasa (GitHub Pages) sementara API di tempat lain:
+
+```
+https://<user>.github.io/<repo>/        → PWA operator
+https://<user>.github.io/<repo>/desk/   → dashboard
+```
+
+Diatur lewat `VITE_API_BASE` (alamat API), `VITE_BASE` (prefix aset), dan `CORS_ORIGINS`
+di sisi API. Langkah lengkap + skema: **[docs/07-ui-terpisah.md](docs/07-ui-terpisah.md)**.
+
 ## Deploy ke internet (tanpa laptop menyala)
 
 Satu container menyajikan API + dashboard (`/desk`) + PWA operator (`/`) sekaligus, jadi cukup

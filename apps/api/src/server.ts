@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import cors from '@fastify/cors';
 import { pool } from './db.ts';
 import { authenticate, assertSiteAccess } from './http.ts';
 import { identityRoutes } from './modules/identity/routes.ts';
@@ -76,6 +77,27 @@ app.addHook('preHandler', async (req) => {
   const query = (req.query ?? {}) as { site_id?: string };
   const siteId = body.site_id ?? query.site_id;
   if (siteId) assertSiteAccess(ctx, siteId);
+});
+
+/**
+ * CORS: dibutuhkan saat UI berdiri sendiri (GitHub Pages / Vercel) dan API di tempat lain.
+ *
+ * Aman memakai Bearer token di header (bukan cookie), sehingga tidak ada kredensial yang
+ * ikut otomatis. `CORS_ORIGINS` diisi daftar origin yang diizinkan (pisah koma):
+ *   CORS_ORIGINS=https://komang001.github.io,http://127.0.0.1:5174
+ * Kosong = hanya origin yang sama (perilaku lama: API menyajikan UI-nya sendiri).
+ */
+const corsAsal = (process.env.CORS_ORIGINS ?? '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+await app.register(cors, {
+  origin: corsAsal.length > 0 ? corsAsal : false,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['authorization', 'content-type', 'if-none-match'],
+  exposedHeaders: ['content-disposition'],
+  maxAge: 600,
 });
 
 app.register(identityRoutes);

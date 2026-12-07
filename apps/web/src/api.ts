@@ -91,10 +91,14 @@ export function clearSession(): void {
   localStorage.removeItem(USER_KEY);
 }
 
+/** Kosong = satu origin; diisi = UI terpisah dari API (VITE_API_BASE). */
+const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
+const alamat = (path: string): string => (path.startsWith('http') ? path : `${API_BASE}${path}`);
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   const hasBody = init.body !== undefined && init.body !== null;
-  const res = await fetch(path, {
+  const res = await fetch(alamat(path), {
     ...init,
     headers: {
       // Header content-type hanya dikirim bila ada body: Fastify menolak

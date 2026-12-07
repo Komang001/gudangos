@@ -1,0 +1,83 @@
+name: Terbitkan UI (GitHub Pages)
+
+# Tujuan: UI (dashboard + PWA operator) bisa dibuka sebagai situs biasa di GitHub Pages,
+# sementara API tetap di tempat lain. Gratis, tanpa kartu, dan tidak bergantung laptop.
+#
+# Yang perlu disiapkan sekali di repo:
+#   Settings → Pages → Source: GitHub Actions
+#   Settings → Secrets and variables → Actions → Variables → API_BASE
+#       isi dengan alamat API, mis. https://xxxx.trycloudflare.com
+#
+# Alamat hasil:
+#   https://<user>.github.io/<repo>/        → PWA operator
+#   https://<user>.github.io/<repo>/desk/   → dashboard supervisor
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Bangun PWA operator
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+          VITE_API_BASE: ${{ vars.API_BASE }}
+        run: |
+          npm ci --prefix apps/web --no-audit --no-fund
+          npm run --prefix apps/web build
+
+      - name: Bangun dashboard
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/desk/
+          VITE_API_BASE: ${{ vars.API_BASE }}
+        run: |
+          npm ci --prefix apps/desk --no-audit --no-fund
+          npm run --prefix apps/desk build
+
+      - name: Susun situs (root = PWA, /desk = dashboard)
+        run: |
+          mkdir -p site/desk
+          cp -r apps/web/dist/. site/
+          cp -r apps/desk/dist/. site/desk/
+          # SPA tanpa router: setiap permintaan tak dikenal diarahkan ke index masing-masing
+          cp site/index.html site/404.html
+          cp site/desk/index.html site/desk/404.html
+          echo "== isi situs"; find site -maxdepth 2 -type f | head -20
+
+      - name: Unggah artefak Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Deploy ke Pages
+    needs: build
+    # Hanya jalan setelah API_BASE diisi (Settings → Variables) — kalau belum, UI akan
+    # terbuka tanpa bisa login dan itu lebih membingungkan daripada tidak dideploy.
+    if: ${{ vars.API_BASE != '' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

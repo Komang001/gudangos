@@ -30,10 +30,20 @@ export const clearSession = (): void => {
   localStorage.removeItem(USER_KEY);
 };
 
+/**
+ * Alamat API.
+ *
+ * Kosong = satu origin (API menyajikan halaman sekaligus) — perilaku lama.
+ * Diisi = UI berdiri sendiri (GitHub Pages/Vercel) dan API di tempat lain:
+ *   VITE_API_BASE=https://xxx.trycloudflare.com
+ */
+const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
+const alamat = (path: string): string => (path.startsWith('http') ? path : `${API_BASE}${path}`);
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   const hasBody = init.body !== undefined && init.body !== null;
-  const res = await fetch(path, {
+  const res = await fetch(alamat(path), {
     ...init,
     headers: {
       ...(hasBody ? { 'content-type': 'application/json' } : {}),
@@ -64,7 +74,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 /** Ambil respons mentah (CSV / HTML label) dengan token yang sama. */
 export async function apiText(path: string, init: RequestInit = {}): Promise<string> {
   const token = getToken();
-  const res = await fetch(path, {
+  const res = await fetch(alamat(path), {
     ...init,
     headers: {
       ...(init.headers ?? {}),
@@ -140,7 +150,7 @@ export const fmtDate = (v: string | null | undefined): string =>
 /** Unduh CSV dengan token (file tidak bisa dibuka lewat <a href> biasa karena butuh header). */
 export async function downloadCsv(path: string, filename: string): Promise<void> {
   const token = getToken();
-  const res = await fetch(path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  const res = await fetch(alamat(path), { headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (!res.ok) throw new ApiError(res.status, 'export_failed', `Gagal mengunduh (HTTP ${res.status})`);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
