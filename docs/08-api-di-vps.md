@@ -10,7 +10,7 @@ HP / laptop mana pun ──► GitHub Pages (UI, HTTPS)
                         VPS: Caddy (HTTPS) ──► container API
                               │
                               ▼
-                        PostgreSQL (Neon)
+                        PostgreSQL (container di VPS ini)
 ```
 
 ## Yang perlu disewa
@@ -56,7 +56,8 @@ Yang wajib diubah:
 | Variabel | Isi |
 |---|---|
 | `DOMAIN` | `<IP-VPS>.sslip.io` — tanpa membeli domain, sertifikat HTTPS tetap terbit |
-| `DATABASE_URL` | connection string Neon (akhiran `?sslmode=require`) |
+| `DATABASE_URL` | **biarkan kosong** → Postgres berjalan di VPS ini (tanpa akun tambahan) |
+| `DB_PASSWORD` | sandi database, isi dengan kata sandi acak |
 | `JWT_SECRET` | 64 karakter acak |
 | `CORS_ORIGINS` | `https://komang001.github.io` |
 

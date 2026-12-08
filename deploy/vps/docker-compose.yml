@@ -6,6 +6,12 @@ services:
     container_name: gudangos-api
     restart: unless-stopped
     env_file: .env
+    environment:
+      # Kalau DATABASE_URL kosong di .env, pakai Postgres di container `db` di bawah.
+      DATABASE_URL: ${DATABASE_URL:-postgres://gudangos:${DB_PASSWORD:-gudangos}@db:5432/gudangos}
+    depends_on:
+      db:
+        condition: service_healthy
     expose:
       - "8080"
     healthcheck:
@@ -14,6 +20,27 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
+
+  # PostgreSQL di VPS ini. Dipilih karena layanan database gratis (Neon/Supabase) meminta
+  # kartu: dengan cara ini cukup satu VPS, tanpa akun tambahan.
+  # Data disimpan di volume `pgdata` — bertahan saat container dibuat ulang.
+  db:
+    image: postgres:17
+    container_name: gudangos-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gudangos
+      POSTGRES_USER: gudangos
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-gudangos}
+      LANG: C.UTF-8
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gudangos -d gudangos"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # sengaja tidak membuka port ke internet: hanya API yang boleh menyentuh database
 
   # HTTPS otomatis (Let's Encrypt). Wajib: halaman GitHub Pages dilayani lewat HTTPS,
   # jadi API juga harus HTTPS — kalau tidak, browser memblokirnya sebagai mixed content.
@@ -34,5 +61,6 @@ services:
       - caddy_config:/config
 
 volumes:
+  pgdata:
   caddy_data:
   caddy_config:
