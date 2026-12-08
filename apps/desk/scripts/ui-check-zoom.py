@@ -75,21 +75,36 @@ with sync_playwright() as pw:
     )
     pg.screenshot(path=str(OUT / "01-zoom-1024x560.png"), full_page=False)
 
-    # --- 2. layar sempit: sidebar pindah ke atas, menu jadi baris ------------------------
-    pg2 = browser.new_page(viewport={"width": 760, "height": 900})
+    # --- 2. layar sempit / zoom tinggi: sidebar harus TETAP di kiri & bisa digulir ------
+    # Sebelumnya di sini sidebar dipindah ke atas dan menunya jadi baris (flex row).
+    # Itu justru bug: saat halaman digulir menu ikut hilang dan item terbawah tak terjangkau.
+    pg2 = browser.new_page(viewport={"width": 760, "height": 520})
     pg2.on("console", lambda m: konsol.append(m.text) if m.type == "error" else None)
     login(pg2)
     info2 = pg2.evaluate(
         """() => {
       const s = document.querySelector('.sidebar');
+      const n = document.querySelector('nav.nav');
+      const box = s.getBoundingClientRect();
+      s.scrollTop = s.scrollHeight;
+      const items = [...n.querySelectorAll('button')];
+      const last = items[items.length - 1];
+      const lr = last.getBoundingClientRect();
       return { posisi: getComputedStyle(s).position,
-               arah: getComputedStyle(document.querySelector('.nav')).flexDirection,
-               tinggi: s.clientHeight, layar: window.innerHeight };
+               arah: getComputedStyle(n).flexDirection,
+               lebar: Math.round(box.width),
+               overflow: getComputedStyle(s).overflowY,
+               gulir: s.scrollTop,
+               terakhir: last.textContent.trim(),
+               terlihat: lr.top >= 0 && lr.bottom <= innerHeight };
     }"""
     )
-    must(info2["posisi"] == "static", "sidebar tidak menempel (menjadi bagian atas halaman)", info2)
-    must(info2["arah"] == "row", "menu tersusun mendatar di layar sempit", info2)
-    pg2.screenshot(path=str(OUT / "02-sempit-760x900.png"), full_page=False)
+    must(info2["posisi"] == "sticky", "sidebar tetap menempel di kiri saat layar sempit", info2)
+    must(info2["arah"] == "column", "menu tetap satu kolom (tidak membungkus jadi baris)", info2)
+    must(info2["lebar"] >= 120, "sidebar masih punya lebar yang bisa dipakai", info2)
+    must(info2["overflow"] in ("auto", "scroll"), "sidebar bisa digulir sendiri", info2)
+    must(info2["terlihat"], f"item terbawah terjangkau setelah digulir ('{info2['terakhir']}')")
+    pg2.screenshot(path=str(OUT / "02-sempit-760x520.png"), full_page=False)
 
     must(len(konsol) == 0, "tidak ada error konsol", konsol[:3])
     browser.close()
