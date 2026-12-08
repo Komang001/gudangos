@@ -108,7 +108,15 @@ body {
   position: sticky;
   top: 0;
   height: 100vh;
+  /* Menu bisa digulir sendiri. Tanpa ini, saat browser di-zoom (atau layar pendek),
+     menu di bawah terpotong 100vh dan tidak bisa dijangkau sama sekali. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sidebar-line) transparent;
 }
+.sidebar::-webkit-scrollbar { width: 8px; }
+.sidebar::-webkit-scrollbar-thumb { background: var(--sidebar-line); border-radius: 4px; }
 
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand__dot {
@@ -674,3 +682,36 @@ body {
 }
 .badge--warn { background: var(--warn-soft); color: var(--warn-ink); }
 .badge--bad { background: var(--neg-soft); color: var(--neg-ink); }
+
+/* --------------------------------------------------- layar sempit / zoom --
+   Saat di-zoom (atau di layar kecil), sidebar 248px memakan hampir separuh lebar dan
+   menu bertambah tinggi. Dua tangga ini menjaga semuanya tetap terjangkau:
+   - di bawah 1100px  : sidebar sedikit lebih ramping
+   - di bawah 820px   : sidebar pindah ke atas, menu jadi baris yang bisa dibungkus */
+@media (max-width: 1100px) {
+  :root { --sidebar-w: 210px; }
+  .nav__item { font-size: 12.5px; padding: 8px 9px; }
+}
+
+@media (max-width: 820px) {
+  .shell { grid-template-columns: 1fr; min-height: 0; }
+  .sidebar {
+    position: static;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    gap: 12px;
+    padding: 14px;
+  }
+  .nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 0;
+  }
+  .nav__item { padding: 7px 10px; font-size: 12px; border: 1px solid var(--sidebar-line); }
+  .sidebar__foot { flex-direction: row; align-items: center; justify-content: space-between; }
+  .who__mail { display: none; }
+  .topbar { padding: 12px 16px 8px; align-items: center; }
+  .content { padding: 6px 16px 20px; }
+}

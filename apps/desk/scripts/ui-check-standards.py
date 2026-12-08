@@ -53,6 +53,9 @@ with sync_playwright() as p:
         "() => document.documentElement.scrollHeight > window.innerHeight + 240"
     )
     if bisa_gulir:
+        # arahkan kursor ke area konten dulu: sejak sidebar punya gulir sendiri, roda mouse
+        # di atas sidebar akan menggulir menu (perilaku yang diinginkan), bukan halaman.
+        pg.mouse.move(pg.viewport_size["width"] // 2, pg.viewport_size["height"] // 2)
         pg.mouse.wheel(0, 600)
         pg.wait_for_timeout(500)
         setelah = pg.evaluate(
