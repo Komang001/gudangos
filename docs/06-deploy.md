@@ -15,10 +15,14 @@ Satu container, satu alamat. Yang perlu disediakan: **hosting yang menjalankan D
 
 ## 1. Yang disiapkan sekali
 
-### a. PostgreSQL gratis (Neon)
+### a. PostgreSQL
 
-Render/Koyeb/Cloud Run tidak menyediakan Postgres yang awet di tier gratis, jadi pakai Neon
-(gratis 0,5 GB, tanpa kartu kredit):
+> **Catatan (Des 2026):** Neon dan Supabase kini meminta metode pembayaran pada pendaftaran,
+> jadi keduanya tidak lagi bisa disebut "gratis tanpa kartu". Kalau tetap ingin memakai layanan
+> database, isi kartu; kalau tidak, **jalankan Postgres di VPS yang sama** — lihat
+> [08-api-di-vps.md](08-api-di-vps.md), di sana database sudah termasuk dalam docker compose.
+
+Kalau memakai layanan database eksternal:
 
 1. Daftar di <https://neon.tech>, buat project, region **Singapore**.
 2. Salin connection string. Bentuknya:
