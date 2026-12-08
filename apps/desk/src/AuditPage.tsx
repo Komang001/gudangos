@@ -205,7 +205,8 @@ export function AuditPage({ notify }: { notify: (kind: 'ok' | 'err', text: strin
           </label>
         </div>
 
-        <table className="table table--compact">
+        <div className="tablewrap">
+            <table className="table table--compact">
           <thead>
             <tr>
               <th>Waktu</th>
@@ -260,6 +261,7 @@ export function AuditPage({ notify }: { notify: (kind: 'ok' | 'err', text: strin
             )}
           </tbody>
         </table>
+            </div>
       </div>
     </div>
   );

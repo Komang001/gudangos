@@ -214,7 +214,8 @@ export function AccessPage({
         )}
 
         <div className="matrix-wrap">
-          <table className="table table--matrix">
+          <div className="tablewrap">
+            <table className="table table--matrix">
             <thead>
               <tr>
                 <th className="matrix__perm">Izin</th>
@@ -259,6 +260,7 @@ export function AccessPage({
               ))}
             </tbody>
           </table>
+            </div>
         </div>
       </div>
 
@@ -348,7 +350,8 @@ export function AccessPage({
             </div>
           )}
 
-          <table className="table table--compact">
+          <div className="tablewrap">
+            <table className="table table--compact">
             <thead>
               <tr>
                 <th>Nama / email</th>
@@ -427,6 +430,7 @@ export function AccessPage({
               ))}
             </tbody>
           </table>
+            </div>
 
           {openUser && (
             <div className="editor">
@@ -502,7 +506,8 @@ export function AccessPage({
             <h2>Role</h2>
             <span className="muted small">{roles.length} role</span>
           </div>
-          <table className="table table--compact">
+          <div className="tablewrap">
+            <table className="table table--compact">
             <thead>
               <tr>
                 <th>Kode</th>
@@ -524,6 +529,7 @@ export function AccessPage({
               ))}
             </tbody>
           </table>
+            </div>
 
           <div className="editor">
             <div className="editor__title">Buat role baru</div>

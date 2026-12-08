@@ -543,7 +543,8 @@ function OverviewPage({ siteId, days }: Ctx) {
 
       <div className="grid grid--2">
         <Panel title="Backlog per jenis tugas">
-          <table className="table">
+          <div className="tablewrap">
+            <table className="table">
             <thead>
               <tr>
                 <th>Jenis</th>
@@ -568,6 +569,7 @@ function OverviewPage({ siteId, days }: Ctx) {
               )}
             </tbody>
           </table>
+            </div>
         </Panel>
 
         <Panel title="Penyesuaian stok (periode)">
@@ -589,7 +591,8 @@ function OverviewPage({ siteId, days }: Ctx) {
 
       <Panel title="Mutasi stok terakhir">
         {ledger.error && <div className="error">{ledger.error}</div>}
-        <table className="table">
+        <div className="tablewrap">
+            <table className="table">
           <thead>
             <tr>
               <th>Waktu</th>
@@ -617,6 +620,7 @@ function OverviewPage({ siteId, days }: Ctx) {
             ))}
           </tbody>
         </table>
+            </div>
       </Panel>
     </div>
   );
@@ -727,7 +731,8 @@ function StockPage({ siteId, focus }: Ctx) {
           </div>
         }
       >
-        <table className="table table--hover">
+        <div className="tablewrap">
+            <table className="table table--hover">
           <thead>
             <tr>
               <th>SKU</th>
@@ -766,11 +771,13 @@ function StockPage({ siteId, focus }: Ctx) {
             )}
           </tbody>
         </table>
+            </div>
       </Panel>
 
       {openItem && (
         <Panel title={`Lokasi & identitas — ${rows.find((r) => r.item_id === openItem)?.sku ?? ''}`}>
-          <table className="table">
+          <div className="tablewrap">
+            <table className="table">
             <thead>
               <tr>
                 <th>Bin</th>
@@ -803,6 +810,7 @@ function StockPage({ siteId, focus }: Ctx) {
               )}
             </tbody>
           </table>
+            </div>
         </Panel>
       )}
     </div>
@@ -850,7 +858,8 @@ function TasksPage({ siteId }: Ctx) {
     <div className="stack">
       <Panel title="Tugas terbuka" actions={<span className="muted small">{rows.length} tugas</span>}>
         {open.error && <div className="error">{open.error}</div>}
-        <table className="table table--compact">
+        <div className="tablewrap">
+            <table className="table table--compact">
           <thead>
             <tr>
               <th>Jenis</th>
@@ -889,10 +898,12 @@ function TasksPage({ siteId }: Ctx) {
             )}
           </tbody>
         </table>
+            </div>
       </Panel>
 
       <Panel title="Wave picking">
-        <table className="table table--compact">
+        <div className="tablewrap">
+            <table className="table table--compact">
           <thead>
             <tr>
               <th>Wave</th>
@@ -925,6 +936,7 @@ function TasksPage({ siteId }: Ctx) {
             )}
           </tbody>
         </table>
+            </div>
       </Panel>
     </div>
   );
@@ -990,7 +1002,8 @@ function ApprovalsPage({ siteId, notify, refreshBadges, can }: Ctx) {
     <div className="stack">
       <Panel title="Menunggu persetujuan" actions={<span className="muted small">{list.data?.data.length ?? 0} dokumen</span>}>
         {list.error && <div className="error">{list.error}</div>}
-        <table className="table table--hover table--compact">
+        <div className="tablewrap">
+            <table className="table table--hover table--compact">
           <thead>
             <tr>
               <th>Nomor</th>
@@ -1023,6 +1036,7 @@ function ApprovalsPage({ siteId, notify, refreshBadges, can }: Ctx) {
             )}
           </tbody>
         </table>
+            </div>
       </Panel>
 
       {selected && (
@@ -1049,7 +1063,8 @@ function ApprovalsPage({ siteId, notify, refreshBadges, can }: Ctx) {
           <div className="muted small">
             Pengaju: {detail.data?.requested_by ?? '—'} · catatan: {detail.data?.note ?? '—'}
           </div>
-          <table className="table table--compact">
+          <div className="tablewrap">
+            <table className="table table--compact">
             <thead>
               <tr>
                 <th>SKU</th>
@@ -1073,6 +1088,7 @@ function ApprovalsPage({ siteId, notify, refreshBadges, can }: Ctx) {
               ))}
             </tbody>
           </table>
+            </div>
           <p className="muted small">
             Aturan: penyetuju harus berbeda dari pengaju. Jika sama, server menolak dengan kode <code>same_user_approval</code>.
           </p>
@@ -1131,7 +1147,8 @@ function ReplenishPage({ siteId, notify }: Ctx) {
         }
       >
         {sug.error && <div className="error">{sug.error}</div>}
-        <table className="table table--compact">
+        <div className="tablewrap">
+            <table className="table table--compact">
           <thead>
             <tr>
               <th>SKU</th>
@@ -1170,6 +1187,7 @@ function ReplenishPage({ siteId, notify }: Ctx) {
             )}
           </tbody>
         </table>
+            </div>
       </Panel>
       <p className="muted small">
         Task yang dibuat berstatus OPEN. Stok baru berpindah setelah operator menyelesaikannya, sehingga tetap tercatat siapa yang memindahkan.
@@ -1198,7 +1216,8 @@ function ExpiryPage({ siteId, days }: Ctx) {
       </div>
       <Panel title="Daftar lot">
         {exp.error && <div className="error">{exp.error}</div>}
-        <table className="table table--compact">
+        <div className="tablewrap">
+            <table className="table table--compact">
           <thead>
             <tr>
               <th>SKU</th>
@@ -1231,6 +1250,7 @@ function ExpiryPage({ siteId, days }: Ctx) {
             )}
           </tbody>
         </table>
+            </div>
       </Panel>
     </div>
   );
@@ -1290,7 +1310,8 @@ function SlottingPage({ siteId, days, notify }: Ctx) {
         {error && <div className="error">{error}</div>}
         {!result && <div className="muted">Belum ada hasil. Klik Analisa. Data diambil dari riwayat picking.</div>}
         {result && (
-          <table className="table table--compact">
+          <div className="tablewrap">
+            <table className="table table--compact">
             <thead>
               <tr>
                 <th>Kelas</th>
@@ -1325,6 +1346,7 @@ function SlottingPage({ siteId, days, notify }: Ctx) {
               )}
             </tbody>
           </table>
+            </div>
         )}
       </Panel>
     </div>
@@ -1471,7 +1493,8 @@ function OrdersPage({ siteId, notify, can, focus }: Ctx) {
       }
     >
       {orders.error && <div className="error">{orders.error}</div>}
-      <table className="table table--compact">
+      <div className="tablewrap">
+            <table className="table table--compact">
         <thead>
           <tr>
             <th>Nomor</th>
@@ -1536,6 +1559,7 @@ function OrdersPage({ siteId, notify, can, focus }: Ctx) {
           )}
         </tbody>
       </table>
+            </div>
       <p className="muted small">
         Kolom <strong>Sisa</strong> adalah backorder: barang yang belum dikirim dari pesanan ini. Barang yang sudah
         dipicking tapi belum dikirim tetap ditahan untuk pesanan yang sama — tidak bisa direbut pesanan lain.

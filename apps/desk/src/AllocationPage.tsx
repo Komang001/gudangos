@@ -260,7 +260,8 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
                   <h3>{LABEL[s]}</h3>
                   {banding.strategy === s && <span className="badge badge--ok">dipakai sekarang</span>}
                 </div>
-                <table className="table">
+                <div className="tablewrap">
+            <table className="table">
                   <thead>
                     <tr>
                       <th>#</th>
@@ -308,6 +309,7 @@ export function AllocationPage({ siteId, can }: { siteId: string; can: (perm: st
                     )}
                   </tbody>
                 </table>
+            </div>
               </div>
             ))}
           </div>

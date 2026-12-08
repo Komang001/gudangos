@@ -279,6 +279,7 @@ export function MovementPage({
               </label>
             </div>
 
+            <div className="tablewrap">
             <table className="table table--compact">
               <thead>
                 <tr>
@@ -333,6 +334,7 @@ export function MovementPage({
                 ))}
               </tbody>
             </table>
+            </div>
 
             <div className="row">
               <button className="btn btn--ghost btn--sm" type="button" onClick={() => setTLines((prev) => [...prev, emptyTransferLine()])}>
@@ -354,6 +356,7 @@ export function MovementPage({
               <h2>Daftar transfer</h2>
               <span className="muted small">{transfers.length} dokumen</span>
             </div>
+            <div className="tablewrap">
             <table className="table table--compact">
               <thead>
                 <tr>
@@ -421,6 +424,7 @@ export function MovementPage({
                 )}
               </tbody>
             </table>
+            </div>
 
             {receiving && (
               <div className="editor">
@@ -471,6 +475,7 @@ export function MovementPage({
               </label>
             </div>
 
+            <div className="tablewrap">
             <table className="table table--compact">
               <thead>
                 <tr>
@@ -561,6 +566,7 @@ export function MovementPage({
                 })}
               </tbody>
             </table>
+            </div>
 
             <div className="row">
               <button className="btn btn--ghost btn--sm" type="button" onClick={() => setRLines((prev) => [...prev, emptyReturnLine()])}>
@@ -582,6 +588,7 @@ export function MovementPage({
               <h2>Daftar retur</h2>
               <span className="muted small">{returns.length} dokumen</span>
             </div>
+            <div className="tablewrap">
             <table className="table table--compact">
               <thead>
                 <tr>
@@ -625,6 +632,7 @@ export function MovementPage({
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </>
       )}

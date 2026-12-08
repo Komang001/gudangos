@@ -128,6 +128,7 @@ export function ValuationPage({ siteId }: { siteId: string }) {
             </label>
           </div>
         </div>
+        <div className="tablewrap">
         <table className="table table--compact">
           <thead>
             <tr>
@@ -210,6 +211,7 @@ export function ValuationPage({ siteId }: { siteId: string }) {
             )}
           </tbody>
         </table>
+        </div>
         <p className="muted small">
           Rata-rata bergerak: barang masuk mencampur harga baru ke rata-rata, barang keluar memakai rata-rata saat itu
           sehingga rata-rata tidak berubah. Pindah bin tidak mengubah nilai.
@@ -221,6 +223,7 @@ export function ValuationPage({ siteId }: { siteId: string }) {
           <h2>Kerugian persediaan ({shrink?.summary.hari ?? 30} hari)</h2>
           <span className="muted small">selisih hitung, barang rusak, dan pemusnahan</span>
         </div>
+        <div className="tablewrap">
         <table className="table table--compact">
           <thead>
             <tr>
@@ -248,6 +251,7 @@ export function ValuationPage({ siteId }: { siteId: string }) {
             )}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

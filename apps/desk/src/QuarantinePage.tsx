@@ -138,7 +138,8 @@ export function QuarantinePage({
           <span className="muted small">{rows.length} baris</span>
         </div>
 
-        <table className="table table--compact">
+        <div className="tablewrap">
+            <table className="table table--compact">
           <thead>
             <tr>
               <th>SKU</th>
@@ -192,6 +193,7 @@ export function QuarantinePage({
             )}
           </tbody>
         </table>
+            </div>
 
         {action && (
           <div className="editor">

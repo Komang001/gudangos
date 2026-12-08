@@ -163,7 +163,8 @@ export function SessionsPage({
           </div>
         </div>
 
-        <table className="table table--compact">
+        <div className="tablewrap">
+            <table className="table table--compact">
           <thead>
             <tr>
               <th>Perangkat</th>
@@ -206,6 +207,7 @@ export function SessionsPage({
             )}
           </tbody>
         </table>
+            </div>
         <p className="muted small">
           Mencabut sesi langsung mematikan token perangkat itu — tidak perlu menunggu 8 jam.
         </p>
@@ -237,6 +239,7 @@ export function SessionsPage({
           </div>
 
           {targetSessions && (
+            <div className="tablewrap">
             <table className="table table--compact">
               <thead>
                 <tr>
@@ -268,6 +271,7 @@ export function SessionsPage({
                 )}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       )}

@@ -339,7 +339,8 @@ export function ReceivingPage({
             </span>
           </div>
         </div>
-        <table className="table table--compact">
+        <div className="tablewrap">
+            <table className="table table--compact">
           <thead>
             <tr>
               <th>Nomor</th>
@@ -376,6 +377,7 @@ export function ReceivingPage({
             )}
           </tbody>
         </table>
+            </div>
       </div>
 
       {detail && (
@@ -401,7 +403,8 @@ export function ReceivingPage({
                 <input data-testid="scan-dock" value={scanDock} onChange={(e) => setScanDock(e.target.value)} placeholder={detail.dock_code ?? 'DOCK-01'} />
               </label>
 
-              <table className="table table--compact">
+              <div className="tablewrap">
+            <table className="table table--compact">
                 <thead>
                   <tr>
                     <th>Barang</th>
@@ -448,6 +451,7 @@ export function ReceivingPage({
                   ))}
                 </tbody>
               </table>
+            </div>
 
               <div className="row">
                 <button

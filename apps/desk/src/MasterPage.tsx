@@ -355,6 +355,7 @@ export function MasterPage({
               <h2>Daftar barang</h2>
               <span className="muted small">{items.length} SKU</span>
             </div>
+            <div className="tablewrap">
             <table className="table table--compact table--hover">
               <thead>
                 <tr>
@@ -420,6 +421,7 @@ export function MasterPage({
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </>
       )}
@@ -456,7 +458,8 @@ export function MasterPage({
                   Tambah zona
                 </button>
               </div>
-              <table className="table table--compact">
+              <div className="tablewrap">
+            <table className="table table--compact">
                 <thead>
                   <tr>
                     <th>Kode</th>
@@ -476,6 +479,7 @@ export function MasterPage({
                   ))}
                 </tbody>
               </table>
+            </div>
             </div>
 
             <div className="card">
@@ -534,7 +538,8 @@ export function MasterPage({
                 </button>
               </div>
 
-              <table className="table table--compact">
+              <div className="tablewrap">
+            <table className="table table--compact">
                 <thead>
                   <tr>
                     <th>Bin</th>
@@ -556,6 +561,7 @@ export function MasterPage({
                   ))}
                 </tbody>
               </table>
+            </div>
             </div>
           </div>
         </>
@@ -587,6 +593,7 @@ export function MasterPage({
                 Tambah pemasok
               </button>
             </div>
+            <div className="tablewrap">
             <table className="table table--compact">
               <thead>
                 <tr>
@@ -612,6 +619,7 @@ export function MasterPage({
                 )}
               </tbody>
             </table>
+            </div>
           </div>
 
           <div className="card">
@@ -638,6 +646,7 @@ export function MasterPage({
                 Tambah pelanggan
               </button>
             </div>
+            <div className="tablewrap">
             <table className="table table--compact">
               <thead>
                 <tr>
@@ -663,6 +672,7 @@ export function MasterPage({
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -730,7 +740,8 @@ export function MasterPage({
                   {result.failed.length > 0 ? ` · ${result.failed.length} gagal` : ''}
                 </div>
                 {result.failed.length > 0 && (
-                  <table className="table table--compact">
+                  <div className="tablewrap">
+            <table className="table table--compact">
                     <thead>
                       <tr><th className="num">Baris</th><th>SKU</th><th>Masalah</th></tr>
                     </thead>
@@ -744,6 +755,7 @@ export function MasterPage({
                       ))}
                     </tbody>
                   </table>
+            </div>
                 )}
               </div>
             )}
