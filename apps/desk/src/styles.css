@@ -288,8 +288,14 @@ body {
 
 /* Wadah tabel lebar: menggulir sendiri, tidak mendorong halaman melebar.
    Dipakai tabel yang kolomnya banyak (transfer, matriks RBAC, dsb). */
-.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
-.tablewrap > .table { min-width: max-content; }
+/* Wadah tabel: hanya menggulir saat ruang memang sempit. Di layar lebar ia tetap
+   "transparan" agar header tabel (position: sticky) masih menempel ke halaman —
+   overflow pada wadah akan mematikan sticky terhadap halaman. */
+.tablewrap { max-width: 100%; }
+@media (max-width: 1100px) {
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .tablewrap > .table { min-width: max-content; }
+}
 .sidebar .btn--ghost { background: transparent; border-color: var(--sidebar-line); color: var(--sidebar-ink); }
 
 /* ---------- login ---------- */
