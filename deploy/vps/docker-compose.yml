@@ -1,0 +1,38 @@
+services:
+  # API GudangOS. Image-nya dibangun otomatis oleh GitHub Actions setiap push ke master,
+  # jadi di server tidak ada proses build — cukup tarik dan jalankan.
+  api:
+    image: ghcr.io/komang001/gudangos:latest
+    container_name: gudangos-api
+    restart: unless-stopped
+    env_file: .env
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  # HTTPS otomatis (Let's Encrypt). Wajib: halaman GitHub Pages dilayani lewat HTTPS,
+  # jadi API juga harus HTTPS — kalau tidak, browser memblokirnya sebagai mixed content.
+  caddy:
+    image: caddy:2
+    container_name: gudangos-caddy
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

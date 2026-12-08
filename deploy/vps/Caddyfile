@@ -1,0 +1,17 @@
+# Caddy: menerima semua permintaan HTTPS lalu meneruskan ke container API.
+# Sertifikat diurus otomatis (Let's Encrypt), tidak perlu cron atau manual.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Jangan cache respons API: token & stok harus selalu segar.
+	reverse_proxy api:8080 {
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}

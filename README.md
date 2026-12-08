@@ -723,6 +723,19 @@ https://<user>.github.io/<repo>/desk/   → dashboard
 Diatur lewat `VITE_API_BASE` (alamat API), `VITE_BASE` (prefix aset), dan `CORS_ORIGINS`
 di sisi API. Langkah lengkap + skema: **[docs/07-ui-terpisah.md](docs/07-ui-terpisah.md)**.
 
+## API di server permanen (supaya situs hidup walau laptop mati)
+
+Berkas siap pakai untuk VPS ada di `deploy/vps/` (Docker Compose + Caddy untuk HTTPS otomatis)
+dengan panduan lengkap: **[docs/08-api-di-vps.md](docs/08-api-di-vps.md)**.
+
+Intinya: satu perintah di server —
+
+```bash
+cd gudangos/deploy/vps && cp .env.example .env && nano .env && docker compose up -d
+```
+
+lalu ubah variable `API_BASE` di GitHub ke alamat VPS dan jalankan ulang workflow UI.
+
 ## Deploy ke internet (tanpa laptop menyala)
 
 Satu container menyajikan API + dashboard (`/desk`) + PWA operator (`/`) sekaligus, jadi cukup
