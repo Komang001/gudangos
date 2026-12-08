@@ -41,7 +41,7 @@ RUN cd apps/api && npm ci --omit=dev --no-audit --no-fund
 
 COPY apps/api apps/api
 COPY db db
-COPY scripts/migrate.mjs scripts/docker-entrypoint.sh scripts/
+COPY scripts/migrate.mjs scripts/env.mjs scripts/docker-entrypoint.sh scripts/
 
 COPY --from=build /app/apps/desk/dist apps/desk/dist
 COPY --from=build /app/apps/web/dist apps/web/dist
