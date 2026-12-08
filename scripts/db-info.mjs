@@ -7,7 +7,12 @@
  *
  *   node scripts/db-info.mjs
  */
-import { databaseUrl } from './env.mjs';
+import { createRequire } from 'node:module';
+import { databaseUrl, koneksiPg } from './env.mjs';
+
+// `pg` ada di dependensi apps/api — dibaca dari sana supaya skrip ini tidak butuh install baru.
+const require = createRequire(new URL('../apps/api/package.json', import.meta.url));
+const pg = require('pg');
 
 const url = databaseUrl();
 
@@ -82,4 +87,34 @@ if (masalah.length > 0) {
     '  postgresql://postgres.<KODE-PROJECT>:<SANDI>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require',
   );
   console.log('\nKode project ada di Supabase → Project Settings → General → Reference ID.');
+}
+
+// ---------------------------------------------------------------- uji koneksi --
+// `--test` mencoba benar-benar menyambung. Tanpa ini, bentuk string bisa "terlihat benar"
+// tetapi sandinya tetap salah — dan itu baru ketahuan saat migrasi gagal.
+if (process.argv.includes('--test')) {
+  console.log('\nUJI KONEKSI');
+  const client = new pg.Client({ ...koneksiPg(url), connectionTimeoutMillis: 10000 });
+  try {
+    await client.connect();
+    const r = await client.query('select current_database() as db, version() as v');
+    console.log(`  ok  tersambung ke "${r.rows[0].db}"`);
+    console.log(`      ${String(r.rows[0].v).split(',')[0]}`);
+    const t = await client.query(
+      "select count(*)::int as n from information_schema.tables where table_schema='public'",
+    );
+    console.log(`      tabel di skema public: ${t.rows[0].n}`);
+  } catch (err) {
+    const kode = err?.code ?? '-';
+    console.log(`  GAGAL  kode ${kode}`);
+    console.log(`         ${err?.message ?? err}`);
+    if (kode === '28P01') {
+      console.log('         → sandi tidak cocok. Reset di Supabase → Settings → Database,');
+      console.log('           salin sandi BARU saat itu juga, ganti di apps/api/.env, lalu ulangi.');
+    } else if (kode === 'ENOTFOUND' || kode === 'ETIMEDOUT') {
+      console.log('         → host tidak terjangkau. Pastikan memakai Session pooler.');
+    }
+  } finally {
+    await client.end().catch(() => {});
+  }
 }

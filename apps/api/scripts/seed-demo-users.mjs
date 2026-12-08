@@ -13,8 +13,8 @@ const { Pool } = pg;
 
 // Environment menang; kalau kosong, dibaca dari apps/api/.env (tempat connection string
 // sebenarnya). Dengan begitu tidak ada string rahasia yang perlu ditempel di terminal.
-const { databaseUrl } = await import('../../../scripts/env.mjs');
-const pool = new Pool({ connectionString: databaseUrl() });
+const { databaseUrl, koneksiPg } = await import('../../../scripts/env.mjs');
+const pool = new Pool(koneksiPg(databaseUrl()));
 
 function hashPassword(pw) {
   const salt = crypto.randomBytes(16).toString('hex');

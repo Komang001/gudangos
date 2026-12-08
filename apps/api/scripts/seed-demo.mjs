@@ -21,7 +21,12 @@ import { confirmReceiptScanned, putawayScan } from './lib/scan.mjs';
 import pg from 'pg';
 
 const BASE = process.env.API_BASE ?? 'http://127.0.0.1:8080';
-const DB = process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:55432/gudangos';
+// Sumber DATABASE_URL sama dengan aplikasi: environment → apps/api/.env → lokal.
+// Kalau hanya lingkungan (env) yang dibaca, skrip ini memeriksa database lokal sementara
+// membuat dokumen lewat API yang menunjuk database lain — akibatnya dokumen "dianggap sudah ada"
+// padahal database tujuan masih kosong (pernah terjadi saat pindah ke Supabase).
+const { databaseUrl, koneksiPg } = await import('../../../scripts/env.mjs');
+const DB = databaseUrl();
 
 const ADMIN = { email: 'admin@gudangos.local', password: 'Admin#12345' };
 const REVIEWER = { email: 'reviewer@gudangos.local', full_name: 'Reviewer (hanya lihat)', password: 'Lihat#2026Gudang' };
@@ -130,7 +135,7 @@ const sites = await call('GET', '/api/v1/sites', undefined, token);
 const site = (sites.json.data ?? []).find((s) => s.code === 'WH-JKT');
 if (!site) gagal('gudang WH-JKT tidak ada', sites);
 
-const pool = new pg.Pool({ connectionString: DB });
+const pool = new pg.Pool(koneksiPg(DB));
 const hitung = async (sql, params = []) => Number((await pool.query(sql, params)).rows[0].n);
 const tid = (await pool.query('select tenant_id from site where id = $1', [site.id])).rows[0].tenant_id;
 

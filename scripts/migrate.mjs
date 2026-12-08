@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 // Resolusi lewat package.json API supaya skrip ini jalan baik di laptop maupun di container.
 const require = createRequire(new URL('../apps/api/package.json', import.meta.url));
 const pg = require('pg');
-const { databaseUrl, keDatabaseLuar } = await import('./env.mjs');
+const { databaseUrl, keDatabaseLuar, koneksiPg } = await import('./env.mjs');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '..');
@@ -37,7 +37,8 @@ const files = fs
   .filter((f) => f.endsWith('.sql'))
   .sort();
 
-const client = new pg.Client({ connectionString: url });
+// opsiSsl: Supabase memakai CA yang tidak ada di daftar Node (lihat env.mjs).
+const client = new pg.Client(koneksiPg(url));
 await client.connect();
 
 await client.query(`

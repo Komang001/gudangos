@@ -98,7 +98,18 @@ export async function runBackup(opts: {
     await run(
       pgTool('pg_dump'),
       ['-h', conn.host, '-p', conn.port, '-U', conn.user, '-d', conn.database, '-Fc', '-f', file],
-      { env: { ...process.env, PGPASSWORD: conn.pass }, windowsHide: true, timeout: 10 * 60 * 1000 },
+      {
+        env: {
+          ...process.env,
+          PGPASSWORD: conn.pass,
+          // Samakan dengan koneksi aplikasi: database terenkripsi, CA tidak diverifikasi.
+          ...(/(sslmode=(require|prefer|verify-ca|no-verify))/.test(process.env.DATABASE_URL ?? '')
+            ? { PGSSLMODE: 'require' }
+            : {}),
+        },
+        windowsHide: true,
+        timeout: 10 * 60 * 1000,
+      },
     );
 
     const size = fs.statSync(file).size;

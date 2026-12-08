@@ -38,3 +38,46 @@ export function databaseUrl() {
 export function keDatabaseLuar(url) {
   return !/127\.0\.0\.1|localhost/.test(url);
 }
+
+/**
+ * Opsi SSL untuk `pg`.
+ *
+ * Sejak pg 8.13, `sslmode=require` **memverifikasi** sertifikat. Sertifikat pooler Supabase
+ * ditandatangani CA yang tidak ada di daftar Node, jadi koneksi gagal dengan
+ * SELF_SIGNED_CERT_IN_CHAIN — walau sandi dan host benar.
+ *
+ * Di sini kita tetap memakai SSL (terenkripsi), hanya tidak memverifikasi CA — sama seperti
+ * arti `require` pada libpq/psql. Untuk lingkungan yang benar-benar ketat, ganti ke
+ * `sslmode=verify-full` dan sediakan CA-nya.
+ */
+export function opsiSsl(url) {
+  try {
+    const mode = new URL(url).searchParams.get('sslmode');
+    if (mode && ['require', 'prefer', 'no-verify', 'verify-ca'].includes(mode)) {
+      return { rejectUnauthorized: false };
+    }
+  } catch {
+    // URL tidak standar: biarkan pg memakai bawaannya
+  }
+  return undefined;
+}
+
+/**
+ * Bentuk konfigurasi yang benar-benar dipakai `pg`.
+ *
+ * Kalau `sslmode` masih ada di connection string, pg mem-parse-nya sendiri dan menimpa opsi
+ * `ssl` yang kita kirim — akibatnya `rejectUnauthorized` kembali aktif dan muncul
+ * SELF_SIGNED_CERT_IN_CHAIN. Karena itu `sslmode` dibuang dari URL, lalu SSL diatur lewat
+ * opsi eksplisit.
+ */
+export function koneksiPg(url) {
+  const ssl = opsiSsl(url);
+  if (!ssl) return { connectionString: url };
+  try {
+    const u = new URL(url);
+    u.searchParams.delete('sslmode');
+    return { connectionString: u.toString(), ssl };
+  } catch {
+    return { connectionString: url, ssl };
+  }
+}

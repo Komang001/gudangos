@@ -8,11 +8,37 @@ const { Pool } = pg;
  * punya cukup `max_connections` — setiap proses API memakai jatah sendiri.
  */
 const poolMax = Math.min(Math.max(Number(process.env.API_PG_POOL ?? 10), 2), 100);
+const connStr = process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:55432/gudangos';
+
+/**
+ * Sejak pg 8.13, `sslmode=require` memverifikasi sertifikat. Sertifikat pooler Supabase
+ * ditandatangani CA yang tidak dikenal Node, sehingga koneksi gagal `SELF_SIGNED_CERT_IN_CHAIN`
+ * walau sandi benar. Kita tetap memakai SSL (terenkripsi) tanpa verifikasi CA — setara arti
+ * `require` pada psql. Untuk yang butuh verifikasi ketat: pakai `sslmode=verify-full`
+ * dan sediakan CA-nya (tidak diaktifkan di sini karena Supabase tidak membagikannya).
+ */
+const perluSslLonggar = /sslmode=(require|prefer|verify-ca|no-verify)/.test(connStr);
+
+/**
+ * `sslmode` harus dibuang dari connection string: kalau tidak, pg mem-parse-nya sendiri dan
+ * menimpa opsi `ssl` di bawah sehingga verifikasi sertifikat kembali aktif.
+ */
+let connAman = connStr;
+if (perluSslLonggar) {
+  try {
+    const u = new URL(connStr);
+    u.searchParams.delete('sslmode');
+    connAman = u.toString();
+  } catch {
+    // biarkan apa adanya; opsi ssl di bawah tetap dipakai
+  }
+}
 
 export const pool = new Pool({
-  connectionString: process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:55432/gudangos',
+  connectionString: connAman,
   max: poolMax,
   idleTimeoutMillis: 30_000,
+  ...(perluSslLonggar ? { ssl: { rejectUnauthorized: false } } : {}),
 });
 
 pool.on('error', (err: Error) => {
