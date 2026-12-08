@@ -11,9 +11,10 @@ import pg from 'pg';
 
 const { Pool } = pg;
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:55432/gudangos',
-});
+// Environment menang; kalau kosong, dibaca dari apps/api/.env (tempat connection string
+// sebenarnya). Dengan begitu tidak ada string rahasia yang perlu ditempel di terminal.
+const { databaseUrl } = await import('../../../scripts/env.mjs');
+const pool = new Pool({ connectionString: databaseUrl() });
 
 function hashPassword(pw) {
   const salt = crypto.randomBytes(16).toString('hex');

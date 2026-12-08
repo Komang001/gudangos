@@ -20,16 +20,16 @@ import { fileURLToPath } from 'node:url';
 // Resolusi lewat package.json API supaya skrip ini jalan baik di laptop maupun di container.
 const require = createRequire(new URL('../apps/api/package.json', import.meta.url));
 const pg = require('pg');
+const { databaseUrl, keDatabaseLuar } = await import('./env.mjs');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '..');
 const DIR = path.join(ROOT, 'db', 'migrations');
 
-const url = process.env.DATABASE_URL;
-if (!url) {
-  console.error('[migrasi] DATABASE_URL belum diisi');
-  process.exit(1);
-}
+// Dibaca dari environment ATAU apps/api/.env — supaya tidak perlu menyalin string panjang
+// (dan rawan salah) ke terminal.
+const url = databaseUrl();
+console.log(`[migrasi] target: ${keDatabaseLuar(url) ? 'database luar (.env)' : 'database lokal'}`);
 
 const hanyaLihat = process.argv.includes('--list');
 const files = fs
