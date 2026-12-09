@@ -1,31 +1,18 @@
 ' ============================================================================
-' GudangOS — watchdog autostart (registry Run, TANPA console window)
-' Menjalankan scripts/watchdog.js yang memeriksa API tiap 5 menit dan
-' menyalakannya ulang bila mati. Satu instance saja (lock file di .local).
+' GudangOS - watchdog autostart (TANPA jendela sama sekali)
+' Dipanggil Scheduled Task "GudangOS Watchdog" tiap 5 menit.
+' wscript.exe adalah program GUI, jadi tidak ada konsol yang sempat berkedip;
+' PowerShell dijalankan dengan window style 0 (hidden) dan tidak ditunggu.
 ' ============================================================================
 Option Explicit
 
-Dim sh, fso, base, nodeExe, scriptPath, logDir
+Dim sh, fso, base, scriptPath
 base = "C:\IndustrialProgrammer\gudangos"
-nodeExe = "C:\Program Files\nodejs\node.exe"
-scriptPath = base & "\scripts\watchdog.js"
-logDir = base & "\.local\logs"
+scriptPath = base & "\scripts\watchdog.ps1"
 
 Set fso = CreateObject("Scripting.FileSystemObject")
-If Not fso.FolderExists(logDir) Then
-    On Error Resume Next
-    fso.CreateFolder logDir
-    On Error GoTo 0
-End If
-
-If Not fso.FileExists(scriptPath) Then
-    WScript.Quit 1
-End If
-If Not fso.FileExists(nodeExe) Then
-    WScript.Quit 1
-End If
+If Not fso.FileExists(scriptPath) Then WScript.Quit 1
 
 Set sh = CreateObject("WScript.Shell")
-' 0 = hidden, False = jangan tunggu. watchdog menulis sendiri ke .local\logs\watchdog.log
 sh.CurrentDirectory = base
-sh.Run """" & nodeExe & """ """ & scriptPath & """", 0, False
+sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & scriptPath & """", 0, False

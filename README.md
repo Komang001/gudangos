@@ -474,7 +474,7 @@ yang menjaga sendiri:
 
 | Bagian | Nilai |
 |---|---|
-| Tugas Windows | `GudangOS Watchdog`, tiap 5 menit |
+| Tugas Windows | `GudangOS Watchdog`, tiap 5 menit, dijalankan lewat `wscript` (tanpa jendela) |
 | Skrip | `scripts/watchdog.ps1` |
 | Log | `.local/logs/watchdog.log` |
 | Perilaku | API lokal mati -> dinyalakan; alamat publik mati -> tunnel baru + `API_BASE` + Pages dibangun ulang |

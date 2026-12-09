@@ -65,7 +65,8 @@ try {
 
   if (-not $lokalSehat) {
     Tulis 'masalah: API lokal mati - menyalakan'
-    Start-Process -FilePath 'node' -ArgumentList 'scripts/api-autostart.js' `
+    # lewat VBS yang sudah ada: node dijalankan hidden, tanpa jendela konsol
+    Start-Process -FilePath 'wscript.exe' -ArgumentList (Join-Path $PSScriptRoot 'api-autostart.vbs') `
       -WorkingDirectory $repo -WindowStyle Hidden
     for ($i = 0; $i -lt 20; $i++) {
       Start-Sleep -Seconds 3
