@@ -93,7 +93,7 @@ export async function countingRoutes(app: FastifyInstance) {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'count.execute');
       const query = req.query as { status?: string };
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 50, 200);
       const rows = await q(
         `select c.id::text, c.count_no, c.type::text, c.status::text, c.scheduled_date,
                 c.started_at, c.closed_at, z.code as zone,
@@ -412,7 +412,7 @@ export async function countingRoutes(app: FastifyInstance) {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { status?: string };
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 50, 200);
       const rows = await q(
         `select a.id::text, a.adj_no, a.reason_code, a.status, a.source_type, a.created_at,
                 req.full_name as requested_by, app.full_name as approved_by, a.approved_at,

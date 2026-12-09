@@ -45,7 +45,7 @@ export async function transferRoutes(app: FastifyInstance) {
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { site_id?: string; status?: string };
       assertSiteAccess(ctx, query.site_id);
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 50, 200);
       const rows = await q(
         `select t.id::text, t.transfer_no, t.status::text, t.note, t.created_at, t.sent_at, t.received_at,
                 fs.code as from_site, ts.code as to_site,

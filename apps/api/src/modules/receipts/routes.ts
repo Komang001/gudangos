@@ -49,7 +49,7 @@ export async function receiptRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'receipt.read');
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 100, 500);
       const rows = await q(
         `select r.id::text, r.receipt_no, r.status, r.received_at, r.created_at,
                 s.name as supplier, (select count(*) from receipt_line rl where rl.receipt_id = r.id) as line_count

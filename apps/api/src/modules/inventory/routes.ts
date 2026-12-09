@@ -11,7 +11,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { item_id?: string; site_id?: string };
       assertSiteAccess(ctx, query.site_id);
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 200, 500);
       const rows = await q(
         `select i.id::text as item_id, i.sku, i.name, i.tracking_mode, i.base_uom,
                 coalesce((select sum(b.qty - b.qty_reserved) from inventory_balance b
@@ -87,7 +87,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { item_id?: string };
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 200, 500);
       const rows = await q(
         `select sl.id::text, sl.movement_type, sl.qty_delta, sl.qty_after, sl.occurred_at,
                 sl.unit_cost::float8, sl.value_delta::float8, sl.value_after::float8,

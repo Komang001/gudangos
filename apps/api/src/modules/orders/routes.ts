@@ -30,7 +30,7 @@ export async function orderRoutes(app: FastifyInstance) {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'order.read');
       const query = req.query as { status?: string };
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 50, 200);
       const rows = await q(
         `select o.id::text, o.order_no, o.status::text, o.priority, o.channel,
                 o.requested_ship_date, o.created_at, c.name as customer,

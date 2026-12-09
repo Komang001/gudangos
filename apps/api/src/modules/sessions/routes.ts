@@ -51,7 +51,7 @@ export async function sessionRoutes(app: FastifyInstance) {
   app.get('/api/v1/me/sessions', async (req, reply) => {
     try {
       const ctx = await authenticate(req);
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 50, 200);
       const rows = await q<SessionRow>(
         `select id::text, jti::text, device_code, platform, user_agent, ip_address::text,
                 created_at, last_seen_at, expires_at, revoked_at, revoked_reason

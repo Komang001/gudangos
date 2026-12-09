@@ -240,7 +240,7 @@ export async function rbacRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'rbac.read');
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 200, 500);
       const users = await q<{ id: string; email: string; full_name: string; status: string }>(
         `select id::text, email, full_name, status from app_user
           where tenant_id = $1

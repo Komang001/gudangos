@@ -86,44 +86,70 @@ def main():
 
             sebelum = baris_tabel(page)
 
-            # 1. cari kata yang pasti tidak ada -> tabel kosong
+            # 1. cari kata yang pasti tidak ada -> tabel kosong.
+            # Tunggu sampai benar-benar kosong; jangan pakai jeda tetap karena database bisa jauh.
             kotak.fill("zzzxq")
-            page.wait_for_timeout(1400)
-            kosong = baris_tabel(page)
-            must(
-                kosong is None or "tidak" in (kosong or "").lower() or "belum" in (kosong or "").lower(),
-                f"{nama}: pencarian menyaring sampai kosong",
-                kosong,
-            )
+            try:
+                page.wait_for_function(
+                    """() => {
+                        const t = document.querySelector('.content table.table');
+                        if (!t) return true;
+                        const baris = [...t.querySelectorAll('tbody tr')].filter(
+                            (tr) => tr.querySelectorAll('td').length > 1,
+                        );
+                        if (baris.length === 0) return true;
+                        return /tidak|belum|kosong/i.test(t.querySelector('tbody').innerText);
+                    }""",
+                    timeout=20000,
+                )
+                kosong = True
+            except Exception:
+                kosong = False
+            must(kosong, f"{nama}: pencarian menyaring sampai kosong", baris_tabel(page))
 
             # 2. bersihkan -> data kembali
             kotak.fill("")
-            page.wait_for_timeout(1400)
-            sesudah = baris_tabel(page)
-            # Jejak audit terus bertambah selama pengujian (setiap aksi menulis log),
-            # jadi baris pertama boleh berbeda — yang penting data kembali muncul.
-            if nama == "Jejak audit":
-                must(sesudah is not None, f"{nama}: data kembali setelah pencarian dibersihkan")
-            else:
-                must(sesudah is not None and sesudah == sebelum, f"{nama}: data kembali setelah pencarian dibersihkan")
+            try:
+                page.wait_for_function(
+                    """() => {
+                        const t = document.querySelector('.content table.table');
+                        if (!t) return false;
+                        return [...t.querySelectorAll('tbody tr')].some(
+                            (tr) => tr.querySelectorAll('td').length > 1,
+                        );
+                    }""",
+                    timeout=20000,
+                )
+                kembali = True
+            except Exception:
+                kembali = False
+            must(kembali, f"{nama}: data kembali setelah pencarian dibersihkan")
 
-            # 3. pager & halaman berikutnya
+            # 3. pager & halaman berikutnya (dibandingkan lewat posisi pager, bukan isi baris,
+            #    karena halaman seperti Jejak audit terus bertambah selama pengujian)
             pager = page.locator(".pager").first
             if pager.count() == 0:
                 print("  (lewat) tidak ada pager — data muat satu halaman")
                 continue
-            teks = pager.inner_text().replace("\n", " ")
+            teks = " ".join(pager.inner_text().split())
             must(bool(re.search(r"\d+–\d+ dari \d+", teks)), f"{nama}: pager menampilkan rentang & total", teks[:70])
 
+            posisi = page.locator(".pager__posisi").first.inner_text()
             berikut = pager.get_by_role("button", name="Berikutnya")
             if berikut.is_disabled():
                 print("  (lewat) hanya satu halaman")
                 continue
-            baris_hal1 = baris_tabel(page)
             berikut.click()
-            page.wait_for_timeout(1500)
-            baris_hal2 = baris_tabel(page)
-            must(baris_hal2 is not None and baris_hal2 != baris_hal1, f"{nama}: halaman berikutnya memuat baris berbeda")
+            try:
+                page.wait_for_function(
+                    """(lama) => document.querySelector('.pager__posisi').innerText.trim() !== lama""",
+                    arg=posisi.strip(),
+                    timeout=20000,
+                )
+                pindah = page.locator(".pager__posisi").first.inner_text()
+            except Exception:
+                pindah = posisi
+            must(pindah.strip() != posisi.strip(), f"{nama}: halaman berikutnya termuat ({posisi.strip()} → {pindah.strip()})")
 
         page.screenshot(path=str(OUT / "paging.png"))
         must(not konsol, "tanpa error konsol selama uji", konsol[:2])

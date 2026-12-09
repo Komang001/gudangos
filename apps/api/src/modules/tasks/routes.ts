@@ -27,7 +27,7 @@ export async function taskRoutes(app: FastifyInstance) {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'task.execute');
       const query = req.query as { status?: string; mine?: string; type?: string };
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 50, 200);
       const rows = await q(
         `select t.id::text, t.task_type, t.status, t.priority, t.seq, t.qty, t.uom_code,
                 lf.code as from_location, lt.code as to_location,

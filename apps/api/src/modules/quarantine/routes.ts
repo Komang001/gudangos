@@ -35,7 +35,7 @@ export async function quarantineRoutes(app: FastifyInstance) {
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { site_id?: string; quality?: string };
       assertSiteAccess(ctx, query.site_id);
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 500, 500);
 
       const rows = await q(
         `select b.item_id::text, b.location_id::text, b.lot_id::text, b.serial_id::text,

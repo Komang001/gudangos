@@ -16,7 +16,7 @@ export async function valuationRoutes(app: FastifyInstance) {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'report.read');
       const query = req.query as { site_id?: string; category?: string; only_stock?: string };
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 500, 500);
 
       const rows = await q<{
         item_id: string; sku: string; name: string; category: string | null;

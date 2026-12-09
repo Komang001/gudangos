@@ -136,7 +136,7 @@ export async function efficiencyRoutes(app: FastifyInstance) {
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { days?: string; site_id?: string };
       const days = Math.min(Math.max(Number(query.days ?? 30), 0), 365);
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 200, 500);
       const semua = await tx((c) => expiringLots(c, ctx.tid, days, query.site_id));
       const cocok = paging.pola
         ? semua.filter((d) => {

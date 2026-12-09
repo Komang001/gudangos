@@ -59,7 +59,7 @@ export async function returnRoutes(app: FastifyInstance) {
       requirePerm(ctx, 'return.execute');
       const query = req.query as { site_id?: string; status?: string };
       assertSiteAccess(ctx, query.site_id);
-      const paging = bacaPaging(req, 25, 200);
+      const paging = bacaPaging(req, 50, 200);
       const rows = await q(
         `select r.id::text, r.return_no, r.status::text, r.reason, r.created_at, r.received_at,
                 s.code as site_code, c.name as customer_name,
