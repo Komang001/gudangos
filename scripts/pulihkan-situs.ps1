@@ -1,4 +1,4 @@
-# Memulihkan situs setelah tunnel mati (laptop tidur / restart).
+﻿# Memulihkan situs setelah tunnel mati (laptop tidur / restart).
 #
 #   powershell -ExecutionPolicy Bypass -File C:\IndustrialProgrammer\gudangos\scripts\pulihkan-situs.ps1
 #
@@ -27,11 +27,11 @@ try {
 } catch { $hidup = $false }
 
 if (-not $hidup) {
-  Info 'API mati — menyalakan'
+  Info 'API mati - menyalakan'
   node scripts/api-autostart.js | Out-Null
   Start-Sleep -Seconds 8
   try { $hidup = ((Invoke-RestMethod -Uri 'http://127.0.0.1:8080/health' -TimeoutSec 8).status -eq 'ok') } catch { $hidup = $false }
-  if (-not $hidup) { Gagal 'API tetap tidak menjawab — periksa .local\logs\api.log' }
+  if (-not $hidup) { Gagal 'API tetap tidak menjawab - periksa .local\logs\api.log' }
 }
 Info 'API hidup (http://127.0.0.1:8080)'
 
@@ -56,10 +56,10 @@ for ($i = 0; $i -lt 45; $i++) {
         Select-Object -Last 1
   if ($m) { $url = $m.Matches[0].Value; break }
 }
-if (-not $url) { Gagal 'alamat tunnel tidak muncul dalam 90 detik — periksa .local\bin\tunnel-terkini.log' }
+if (-not $url) { Gagal 'alamat tunnel tidak muncul dalam 90 detik - periksa .local\bin\tunnel-terkini.log' }
 
 # pastikan alamat benar-benar menjawab sebelum dipasang ke situs.
-# DNS trycloudflare butuh beberapa detik untuk menyebar — jangan menyerah terlalu cepat.
+# DNS trycloudflare butuh beberapa detik untuk menyebar - jangan menyerah terlalu cepat.
 Start-Sleep -Seconds 8
 $sehat = $false
 for ($i = 0; $i -lt 25; $i++) {
@@ -103,5 +103,5 @@ Write-Host '  Situs   : https://komang001.github.io/gudangos/' -ForegroundColor 
 Write-Host '  Dasbor  : https://komang001.github.io/gudangos/desk/' -ForegroundColor Green
 Write-Host "  API     : $url" -ForegroundColor Green
 Write-Host ''
-Write-Host '  Tunggu ±1 menit sampai workflow selesai, lalu buka situsnya.' -ForegroundColor Gray
+Write-Host '  Tunggu sekitar 1 menit sampai workflow selesai, lalu buka situsnya.' -ForegroundColor Gray
 Write-Host '  Kalau halaman lama masih terlihat: Ctrl+Shift+R.' -ForegroundColor Gray

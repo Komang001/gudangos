@@ -466,6 +466,29 @@ node apps/api/scripts/smoke-sessions.mjs                  # 26 asersi
 
 `smoke-sessions.mjs` membuktikan: token yang dicabut langsung 401 (`session_revoked`), login ulang di perangkat sama mematikan token lama, `revoke-others` menyisakan sesi ini saja, admin bisa mematikan sesi picker (HP hilang), dan logout benar-benar mencabut.
 
+## Pemulihan otomatis (watchdog)
+
+API berjalan di laptop dan dihubungkan ke internet lewat Cloudflare quick tunnel. Tunnel itu
+berganti alamat setiap kali prosesnya berhenti (laptop tidur, Wi-Fi putus), jadi ada watchdog
+yang menjaga sendiri:
+
+| Bagian | Nilai |
+|---|---|
+| Tugas Windows | `GudangOS Watchdog`, tiap 5 menit |
+| Skrip | `scripts/watchdog.ps1` |
+| Log | `.local/logs/watchdog.log` |
+| Perilaku | API lokal mati -> dinyalakan; alamat publik mati -> tunnel baru + `API_BASE` + Pages dibangun ulang |
+
+Menjalankan manual:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\IndustrialProgrammer\gudangos\scripts\watchdog.ps1
+```
+
+Jeda 10 menit antar pemulihan penuh supaya GitHub Actions tidak dibanjiri, dan ada lock file
+agar tidak ada dua watchdog berjalan bersamaan. `scripts\pulihkan-situs.ps1` tetap bisa dipakai
+untuk pemulihan manual sekali jalan.
+
 ## Akses dari perangkat lain (jaringan yang sama)
 
 Supaya HP operator atau laptop lain di Wi-Fi gudang bisa membuka aplikasi, API harus mendengar
