@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api, ApiError, fmtDate } from './api';
+import { Pager, SearchBox, type InfoHalaman } from './Pager';
 
 type Role = { id: string; code: string; name: string; description: string | null; is_system: boolean; permission_count: number; user_count: number; permissions: string[] };
 type Permission = { code: string; module: string };
@@ -57,6 +58,9 @@ export function AccessPage({
   const [newRole, setNewRole] = useState({ code: '', name: '', description: '' });
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ email: '', full_name: '', password: '', site_id: '', role_ids: [] as string[], must_change: true });
+  const [cariUser, setCariUser] = useState('');
+  const [offsetUser, setOffsetUser] = useState(0);
+  const batasUser = 10;
   const [showForm, setShowForm] = useState(false);
   const [resetFor, setResetFor] = useState<string | null>(null);
   const [resetPw, setResetPw] = useState('');
@@ -196,6 +200,24 @@ export function AccessPage({
 
   const roleColumns = matrix?.roles ?? [];
 
+  const userTersaring = users.filter((u) => {
+    const kata = cariUser.trim().toLowerCase();
+    if (!kata) return true;
+    return (
+      u.full_name.toLowerCase().includes(kata) ||
+      u.email.toLowerCase().includes(kata) ||
+      (u.status ?? '').toLowerCase().includes(kata)
+    );
+  });
+  const userHalaman = userTersaring.slice(offsetUser, offsetUser + batasUser);
+  const infoUser: InfoHalaman = {
+    limit: batasUser,
+    offset: offsetUser,
+    total: userTersaring.length,
+    halaman: Math.floor(offsetUser / batasUser) + 1,
+    total_halaman: Math.max(1, Math.ceil(userTersaring.length / batasUser)),
+  };
+
   return (
     <div className="stack">
       <div className="card">
@@ -269,7 +291,16 @@ export function AccessPage({
           <div className="card__head">
             <h2>Pengguna</h2>
             <div className="card__actions">
-              <span className="muted small">{users.length} akun</span>
+              <SearchBox
+                nilai={cariUser}
+                onCari={(t) => {
+                  setCariUser(t);
+                  setOffsetUser(0);
+                }}
+                placeholder="Cari nama / email…"
+                label="Cari"
+              />
+              <span className="muted small">{userTersaring.length} akun</span>
               <button className="btn btn--primary btn--sm" type="button" disabled={!canManage} onClick={() => setShowForm((v) => !v)}>
                 {showForm ? 'Tutup' : '+ Tambah pengguna'}
               </button>
@@ -363,7 +394,7 @@ export function AccessPage({
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {userHalaman.map((u) => (
                 <tr key={u.id}>
                   <td>
                     <div>{u.full_name}</div>
@@ -431,6 +462,7 @@ export function AccessPage({
             </tbody>
           </table>
             </div>
+          <Pager page={infoUser} onPage={setOffsetUser} satuan="akun" />
 
           {openUser && (
             <div className="editor">

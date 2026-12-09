@@ -1,6 +1,7 @@
 import { type FastifyInstance } from 'fastify';
 import { q, q1 } from '../../db.ts';
 import { authenticate, requirePerm, sendError } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 
 /**
  * Laporan nilai persediaan (moving average).
@@ -15,6 +16,7 @@ export async function valuationRoutes(app: FastifyInstance) {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'report.read');
       const query = req.query as { site_id?: string; category?: string; only_stock?: string };
+      const paging = bacaPaging(req, 25, 200);
 
       const rows = await q<{
         item_id: string; sku: string; name: string; category: string | null;
@@ -29,21 +31,40 @@ export async function valuationRoutes(app: FastifyInstance) {
             and ($2::uuid is null or ic.site_id = $2::uuid)
             and ($3::text is null or i.category = $3)
             and ($4::boolean is not true or ic.qty_on_hand <> 0)
-          order by ic.total_value desc, i.sku`,
-        [ctx.tid, query.site_id ?? null, query.category ?? null, query.only_stock === 'true'],
+            and ($5::text is null or i.sku ilike $5 or i.name ilike $5 or coalesce(i.category, '') ilike $5)
+          order by ic.total_value desc, i.sku
+          limit $6 offset $7`,
+        [
+          ctx.tid, query.site_id ?? null, query.category ?? null, query.only_stock === 'true',
+          paging.pola, paging.limit, paging.offset,
+        ],
       );
 
-      const totalQty = rows.reduce((s, r) => s + Number(r.qty_on_hand), 0);
-      const totalValue = rows.reduce((s, r) => s + Number(r.total_value), 0);
-      const tanpaHarga = rows.filter((r) => Number(r.qty_on_hand) !== 0 && Number(r.avg_cost) === 0).length;
+      // Ringkasan selalu dihitung dari SELURUH baris yang cocok filter, bukan hanya halaman ini.
+      const ringkas = await q1<{ n: string; qty: string; nilai: string; tanpa_harga: string }>(
+        `select count(*)::text as n,
+                coalesce(sum(ic.qty_on_hand), 0)::text as qty,
+                coalesce(sum(ic.total_value), 0)::text as nilai,
+                count(*) filter (where ic.qty_on_hand <> 0 and ic.avg_cost = 0)::text as tanpa_harga
+           from item_cost ic
+           join item i on i.id = ic.item_id
+           join site s on s.id = ic.site_id
+          where s.tenant_id = $1
+            and ($2::uuid is null or ic.site_id = $2::uuid)
+            and ($3::text is null or i.category = $3)
+            and ($4::boolean is not true or ic.qty_on_hand <> 0)
+            and ($5::text is null or i.sku ilike $5 or i.name ilike $5 or coalesce(i.category, '') ilike $5)`,
+        [ctx.tid, query.site_id ?? null, query.category ?? null, query.only_stock === 'true', paging.pola],
+      );
 
       return reply.send({
         data: rows,
+        page: infoHalaman(paging.limit, paging.offset, angka(ringkas?.n)),
         summary: {
-          sku: rows.length,
-          total_qty: Number(totalQty.toFixed(4)),
-          total_value: Number(totalValue.toFixed(2)),
-          sku_tanpa_harga: tanpaHarga,
+          sku: angka(ringkas?.n),
+          total_qty: Number(Number(ringkas?.qty ?? 0).toFixed(4)),
+          total_value: Number(Number(ringkas?.nilai ?? 0).toFixed(2)),
+          sku_tanpa_harga: angka(ringkas?.tanpa_harga),
         },
       });
     } catch (err) {

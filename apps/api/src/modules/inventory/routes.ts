@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { q, q1 } from '../../db.ts';
 import { authenticate, requirePerm, sendError, assertSiteAccess } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 
 export async function inventoryRoutes(app: FastifyInstance) {
   /** Stok tersedia (sudah dikurangi reservasi), dikelompokkan per item. */
@@ -10,6 +11,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { item_id?: string; site_id?: string };
       assertSiteAccess(ctx, query.site_id);
+      const paging = bacaPaging(req, 25, 200);
       const rows = await q(
         `select i.id::text as item_id, i.sku, i.name, i.tracking_mode, i.base_uom,
                 coalesce((select sum(b.qty - b.qty_reserved) from inventory_balance b
@@ -31,10 +33,17 @@ export async function inventoryRoutes(app: FastifyInstance) {
            from item i
           where i.tenant_id = $1
             and ($3::uuid is null or i.id = $3::uuid)
-          order by i.sku`,
-        [ctx.tid, query.site_id ?? null, query.item_id ?? null],
+            and ($4::text is null or i.sku ilike $4 or i.name ilike $4)
+          order by i.sku
+          limit $5 offset $6`,
+        [ctx.tid, query.site_id ?? null, query.item_id ?? null, paging.pola, paging.limit, paging.offset],
       );
-      return reply.send({ data: rows });
+      const total = await q1<{ n: string }>(
+        `select count(*)::text as n from item i
+          where i.tenant_id = $1 and ($2::text is null or i.sku ilike $2 or i.name ilike $2)`,
+        [ctx.tid, paging.pola],
+      );
+      return reply.send({ data: rows, page: infoHalaman(paging.limit, paging.offset, angka(total?.n)) });
     } catch (err) {
       return sendError(reply, err);
     }
@@ -77,8 +86,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'inventory.read');
-      const query = req.query as { item_id?: string; limit?: string };
-      const limit = Math.min(Number(query.limit ?? 50), 500);
+      const query = req.query as { item_id?: string };
+      const paging = bacaPaging(req, 25, 200);
       const rows = await q(
         `select sl.id::text, sl.movement_type, sl.qty_delta, sl.qty_after, sl.occurred_at,
                 sl.unit_cost::float8, sl.value_delta::float8, sl.value_after::float8,
@@ -92,11 +101,25 @@ export async function inventoryRoutes(app: FastifyInstance) {
            left join app_user u on u.id = sl.user_id
           where sl.tenant_id = $1
             and ($2::uuid is null or sl.item_id = $2::uuid)
+            and ($3::text is null or i.sku ilike $3 or coalesce(lo.lot_no, s.serial_no, '') ilike $3
+                 or sl.ref_type ilike $3)
           order by sl.id desc
-          limit $3`,
-        [ctx.tid, query.item_id ?? null, limit],
+          limit $4 offset $5`,
+        [ctx.tid, query.item_id ?? null, paging.pola, paging.limit, paging.offset],
       );
-      return reply.send({ data: rows });
+      const total = await q1<{ n: string }>(
+        `select count(*)::text as n
+           from stock_ledger sl
+           join item i on i.id = sl.item_id
+           left join lot lo on lo.id = sl.lot_id
+           left join serial s on s.id = sl.serial_id
+          where sl.tenant_id = $1
+            and ($2::uuid is null or sl.item_id = $2::uuid)
+            and ($3::text is null or i.sku ilike $3 or coalesce(lo.lot_no, s.serial_no, '') ilike $3
+                 or sl.ref_type ilike $3)`,
+        [ctx.tid, query.item_id ?? null, paging.pola],
+      );
+      return reply.send({ data: rows, page: infoHalaman(paging.limit, paging.offset, angka(total?.n)) });
     } catch (err) {
       return sendError(reply, err);
     }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api, ApiError, clearSession, fmtDate, fmtNum } from './api';
+import { Pager, SearchBox, usePaging, type InfoHalaman } from './Pager';
 
 type Session = {
   id: string;
@@ -37,6 +38,8 @@ export function SessionsPage({
   const [rows, setRows] = useState<Session[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const pg = usePaging(50);
+  const [page, setPage] = useState<InfoHalaman | null>(null);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [targetUser, setTargetUser] = useState('');
   const [targetSessions, setTargetSessions] = useState<Session[] | null>(null);
@@ -45,9 +48,12 @@ export function SessionsPage({
     let alive = true;
     (async () => {
       try {
-        const res = await api<{ data: Session[] }>('/api/v1/me/sessions');
+        const res = await api<{ data: Session[]; page?: InfoHalaman }>(
+          `/api/v1/me/sessions?q=${encodeURIComponent(pg.cari)}&limit=${pg.limit}&offset=${pg.offset}`,
+        );
         if (!alive) return;
         setRows(res.data);
+        setPage(res.page ?? null);
         setError(null);
         if (canManage) {
           const u = await api<{ data: UserRow[] }>('/api/v1/users');
@@ -60,7 +66,7 @@ export function SessionsPage({
     return () => {
       alive = false;
     };
-  }, [version, canManage]);
+  }, [version, canManage, pg.cari, pg.offset, pg.limit]);
 
   async function revoke(s: Session) {
     setBusy(s.id);
@@ -156,7 +162,8 @@ export function SessionsPage({
       <div className="card">
         <div className="card__head">
           <h2>Sesi saya</h2>
-          <div className="card__actions">
+          <div className="row">
+            <SearchBox nilai={pg.cari} onCari={pg.setCari} placeholder="Cari perangkat / IP…" label="Cari" />
             <button className="btn btn--ghost btn--sm" type="button" disabled={busy !== null || active.length <= 1} onClick={() => void revokeOthers()}>
               Cabut semua sesi lain
             </button>
@@ -208,6 +215,7 @@ export function SessionsPage({
           </tbody>
         </table>
             </div>
+        <Pager page={page} onPage={pg.setOffset} satuan="sesi" />
         <p className="muted small">
           Mencabut sesi langsung mematikan token perangkat itu — tidak perlu menunggu 8 jam.
         </p>

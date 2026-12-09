@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api, ApiError, fmtDate, fmtNum } from './api';
+import { Pager, SearchBox, usePaging, type InfoHalaman } from './Pager';
 
 type ValRow = {
   item_id: string;
@@ -52,12 +53,15 @@ export function ValuationPage({ siteId }: { siteId: string }) {
   const [openItem, setOpenItem] = useState<string | null>(null);
   const [card, setCard] = useState<CardRow[] | null>(null);
   const [onlyStock, setOnlyStock] = useState(true);
+  const pg = usePaging(50);
+  const [page, setPage] = useState<InfoHalaman | null>(null);
 
   const load = useCallback(async () => {
     try {
       const [v, s] = await Promise.all([
-        api<{ data: ValRow[]; summary: ValSummary }>(
-          `/api/v1/reports/valuation?site_id=${siteId}${onlyStock ? '&only_stock=true' : ''}`,
+        api<{ data: ValRow[]; summary: ValSummary; page?: InfoHalaman }>(
+          `/api/v1/reports/valuation?site_id=${siteId}${onlyStock ? '&only_stock=true' : ''}` +
+            `&q=${encodeURIComponent(pg.cari)}&limit=${pg.limit}&offset=${pg.offset}`,
         ),
         api<{ data: ShrinkRow[]; summary: { hari: number; total_kerugian: number } }>(
           `/api/v1/reports/shrinkage?site_id=${siteId}&days=30`,
@@ -65,12 +69,13 @@ export function ValuationPage({ siteId }: { siteId: string }) {
       ]);
       setRows(v.data);
       setSummary(v.summary);
+      setPage(v.page ?? null);
       setShrink(s);
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal memuat nilai persediaan');
     }
-  }, [siteId, onlyStock]);
+  }, [siteId, onlyStock, pg.cari, pg.offset, pg.limit]);
 
   useEffect(() => {
     void load();
@@ -123,6 +128,7 @@ export function ValuationPage({ siteId }: { siteId: string }) {
         <div className="card__head">
           <h2>Nilai per barang</h2>
           <div className="row">
+            <SearchBox nilai={pg.cari} onCari={pg.setCari} placeholder="Cari SKU / nama / kategori…" label="Cari" />
             <label className="muted small">
               <input type="checkbox" checked={onlyStock} onChange={(e) => setOnlyStock(e.target.checked)} /> sembunyikan stok kosong
             </label>
@@ -212,6 +218,7 @@ export function ValuationPage({ siteId }: { siteId: string }) {
           </tbody>
         </table>
         </div>
+        <Pager page={page} onPage={pg.setOffset} satuan="SKU" />
         <p className="muted small">
           Rata-rata bergerak: barang masuk mencampur harga baru ke rata-rata, barang keluar memakai rata-rata saat itu
           sehingga rata-rata tidak berubah. Pindah bin tidak mengubah nilai.

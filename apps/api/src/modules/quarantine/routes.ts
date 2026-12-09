@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { q, q1, tx } from '../../db.ts';
 import { authenticate, HttpError, requirePerm, sendError, assertSiteAccess } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 import { postMovement } from '../inventory/service.ts';
 
 /**
@@ -34,6 +35,7 @@ export async function quarantineRoutes(app: FastifyInstance) {
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { site_id?: string; quality?: string };
       assertSiteAccess(ctx, query.site_id);
+      const paging = bacaPaging(req, 25, 200);
 
       const rows = await q(
         `select b.item_id::text, b.location_id::text, b.lot_id::text, b.serial_id::text,
@@ -56,18 +58,41 @@ export async function quarantineRoutes(app: FastifyInstance) {
             and b.quality <> 'GOOD'
             and ($2::uuid is null or b.site_id = $2::uuid)
             and ($3::text is null or b.quality::text = $3)
+            and ($4::text is null or i.sku ilike $4 or i.name ilike $4
+                 or coalesce(lo.lot_no, se.serial_no, '') ilike $4 or l.code ilike $4)
           order by i.sku, b.quality, l.code
-          limit 500`,
-        [ctx.tid, query.site_id ?? null, query.quality ?? null],
+          limit $5 offset $6`,
+        [ctx.tid, query.site_id ?? null, query.quality ?? null, paging.pola, paging.limit, paging.offset],
       );
 
-      const summary = rows.reduce<Record<string, number>>((acc, r) => {
-        const key = (r as { quality: string }).quality;
-        acc[key] = (acc[key] ?? 0) + Number((r as { qty: number }).qty);
-        return acc;
-      }, {});
+      // Ringkasan dihitung dari SELURUH hasil filter, bukan hanya baris di halaman ini.
+      const perQuality = await q<{ quality: string; qty: string; n: string }>(
+        `select b.quality::text, coalesce(sum(b.qty), 0)::text as qty, count(*)::text as n
+           from inventory_balance b
+           join item i on i.id = b.item_id
+           join location l on l.id = b.location_id
+           join site s on s.id = b.site_id
+           left join lot lo on lo.id = b.lot_id
+           left join serial se on se.id = b.serial_id
+          where s.tenant_id = $1
+            and b.qty > 0
+            and b.quality <> 'GOOD'
+            and ($2::uuid is null or b.site_id = $2::uuid)
+            and ($3::text is null or b.quality::text = $3)
+            and ($4::text is null or i.sku ilike $4 or i.name ilike $4
+                 or coalesce(lo.lot_no, se.serial_no, '') ilike $4 or l.code ilike $4)
+          group by b.quality`,
+        [ctx.tid, query.site_id ?? null, query.quality ?? null, paging.pola],
+      );
+      const summary: Record<string, number> = {};
+      for (const r of perQuality) summary[r.quality] = Number(r.qty);
+      const total = perQuality.reduce((n, r) => n + angka(r.n), 0);
 
-      return reply.send({ data: rows, total_qty_by_quality: summary });
+      return reply.send({
+        data: rows,
+        total_qty_by_quality: summary,
+        page: infoHalaman(paging.limit, paging.offset, total),
+      });
     } catch (err) {
       return sendError(reply, err);
     }

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { q, q1, tx } from '../../db.ts';
 import { authenticate, HttpError, requirePerm, sendError } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 import { completeTaskInTx } from './service.ts';
 
 const completeSchema = z.object({
@@ -25,8 +26,8 @@ export async function taskRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'task.execute');
-      const query = req.query as { status?: string; mine?: string; type?: string; limit?: string };
-      const limit = Math.min(Number(query.limit ?? 50), 200);
+      const query = req.query as { status?: string; mine?: string; type?: string };
+      const paging = bacaPaging(req, 25, 200);
       const rows = await q(
         `select t.id::text, t.task_type, t.status, t.priority, t.seq, t.qty, t.uom_code,
                 lf.code as from_location, lt.code as to_location,
@@ -43,11 +44,30 @@ export async function taskRoutes(app: FastifyInstance) {
             and ($2::text is null or t.status::text = $2::text)
             and ($3::boolean is not true or t.assignee_id = $4::uuid)
             and ($5::text is null or t.task_type::text = $5::text)
+            and ($6::text is null or i.sku ilike $6 or coalesce(i.name, '') ilike $6
+                 or coalesce(lf.code, '') ilike $6 or coalesce(lt.code, '') ilike $6)
           order by t.priority asc, t.seq asc nulls last, t.created_at asc
-          limit $6`,
-        [ctx.tid, query.status ?? null, query.mine === 'true', ctx.sub, query.type ?? null, limit],
+          limit $7 offset $8`,
+        [
+          ctx.tid, query.status ?? null, query.mine === 'true', ctx.sub, query.type ?? null,
+          paging.pola, paging.limit, paging.offset,
+        ],
       );
-      return reply.send({ data: rows });
+      const total = await q1<{ n: string }>(
+        `select count(*)::text as n
+           from task t
+           left join location lf on lf.id = t.from_location_id
+           left join location lt on lt.id = t.to_location_id
+           left join item i on i.id = t.item_id
+          where t.tenant_id = $1
+            and ($2::text is null or t.status::text = $2::text)
+            and ($3::boolean is not true or t.assignee_id = $4::uuid)
+            and ($5::text is null or t.task_type::text = $5::text)
+            and ($6::text is null or i.sku ilike $6 or coalesce(i.name, '') ilike $6
+                 or coalesce(lf.code, '') ilike $6 or coalesce(lt.code, '') ilike $6)`,
+        [ctx.tid, query.status ?? null, query.mine === 'true', ctx.sub, query.type ?? null, paging.pola],
+      );
+      return reply.send({ data: rows, page: infoHalaman(paging.limit, paging.offset, angka(total?.n)) });
     } catch (err) {
       return sendError(reply, err);
     }

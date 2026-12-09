@@ -286,6 +286,32 @@ body {
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
+/* ---------- pager & kotak cari ---------- */
+.pager {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; padding: 10px 2px 2px;
+  font-size: var(--fs-xs); color: var(--muted);
+}
+.pager__info strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.pager__aksi { display: flex; align-items: center; gap: 8px; }
+.pager__posisi { font-variant-numeric: tabular-nums; min-width: 52px; text-align: center; }
+.pager .btn[disabled] { opacity: .4; cursor: not-allowed; }
+
+.searchbox { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.searchbox__label { font-size: var(--fs-xs); color: var(--muted); }
+.searchbox__input { min-height: 32px; font-size: 12px; width: 220px; max-width: 100%; padding-right: 26px; }
+.searchbox__hapus {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; line-height: 1; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted); cursor: pointer; font-size: 16px;
+}
+.searchbox__hapus:hover { background: var(--hover); color: var(--ink); }
+
+@media (max-width: 720px) {
+  .searchbox__input { width: 100%; min-width: 140px; }
+  .pager { justify-content: flex-start; }
+}
+
 /* Wadah tabel lebar: menggulir sendiri, tidak mendorong halaman melebar.
    Dipakai tabel yang kolomnya banyak (transfer, matriks RBAC, dsb). */
 /* Wadah tabel: hanya menggulir saat ruang memang sempit. Di layar lebar ia tetap

@@ -1,6 +1,7 @@
 import { type FastifyInstance } from 'fastify';
 import { q, q1 } from '../../db.ts';
 import { authenticate, requirePerm, sendError } from '../../http.ts';
+import { infoHalaman } from '../../paging.ts';
 
 /**
  * Jejak audit untuk manusia, bukan untuk DBA.
@@ -78,6 +79,7 @@ export async function auditRoutes(app: FastifyInstance) {
         total: Number(total?.n ?? 0),
         limit,
         offset,
+        page: infoHalaman(limit, offset, Number(total?.n ?? 0)),
       });
     } catch (err) {
       return sendError(reply, err);

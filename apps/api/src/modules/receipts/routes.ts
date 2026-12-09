@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { nextDocNumber, q, q1, tx } from '../../db.ts';
 import { authenticate, HttpError, requirePerm, sendError, assertSiteAccess } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 import { pickPutawayTarget, postMovement } from '../inventory/service.ts';
 
 const lineSchema = z.object({
@@ -48,14 +49,25 @@ export async function receiptRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'receipt.read');
+      const paging = bacaPaging(req, 25, 200);
       const rows = await q(
         `select r.id::text, r.receipt_no, r.status, r.received_at, r.created_at,
                 s.name as supplier, (select count(*) from receipt_line rl where rl.receipt_id = r.id) as line_count
            from receipt r left join supplier s on s.id = r.supplier_id
-          where r.tenant_id = $1 order by r.created_at desc limit 100`,
-        [ctx.tid],
+          where r.tenant_id = $1
+            and ($2::text is null or r.receipt_no ilike $2 or coalesce(s.name, '') ilike $2)
+          order by r.created_at desc
+          limit $3 offset $4`,
+        [ctx.tid, paging.pola, paging.limit, paging.offset],
       );
-      return reply.send({ data: rows });
+      const total = await q1<{ n: string }>(
+        `select count(*)::text as n
+           from receipt r left join supplier s on s.id = r.supplier_id
+          where r.tenant_id = $1
+            and ($2::text is null or r.receipt_no ilike $2 or coalesce(s.name, '') ilike $2)`,
+        [ctx.tid, paging.pola],
+      );
+      return reply.send({ data: rows, page: infoHalaman(paging.limit, paging.offset, angka(total?.n)) });
     } catch (err) {
       return sendError(reply, err);
     }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api, ApiError, fmtDate, fmtNum } from './api';
+import { Pager, SearchBox, usePaging, type InfoHalaman } from './Pager';
 
 type Tab = 'transfer' | 'return';
 
@@ -59,6 +60,10 @@ export function MovementPage({
   notify: (kind: 'ok' | 'err', text: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>('transfer');
+  const pg = usePaging(50);
+  const [cariRetur, setCariRetur] = useState('');
+  const [offsetRetur, setOffsetRetur] = useState(0);
+  const [page, setPage] = useState<InfoHalaman | null>(null);
   const [version, setVersion] = useState(0);
   const reload = () => setVersion((v) => v + 1);
 
@@ -91,13 +96,17 @@ export function MovementPage({
         const [it, lo, tr, re] = await Promise.all([
           api<{ data: Item[] }>('/api/v1/items?limit=200&active=true'),
           api<{ data: Location[] }>(`/api/v1/locations?site_id=${siteId}`),
-          api<{ data: TransferRow[] }>(`/api/v1/transfers?site_id=${siteId}`),
-          api<{ data: ReturnRow[] }>(`/api/v1/returns?site_id=${siteId}`),
+          api<{ data: TransferRow[]; page?: InfoHalaman }>(
+            `/api/v1/transfers?site_id=${siteId}&q=${encodeURIComponent(pg.cari)}` +
+              `&limit=${pg.limit}&offset=${pg.offset}`,
+          ),
+          api<{ data: ReturnRow[] }>(`/api/v1/returns?site_id=${siteId}&limit=200`),
         ]);
         if (!alive) return;
         setItems(it.data);
         setLocations(lo.data);
         setTransfers(tr.data);
+        setPage(tr.page ?? null);
         setReturns(re.data);
         setLoaded(true);
         setError(null);
@@ -108,7 +117,7 @@ export function MovementPage({
     return () => {
       alive = false;
     };
-  }, [siteId, version]);
+  }, [siteId, version, pg.cari, pg.offset, pg.limit]);
 
   async function loadRemote(site: string) {
     if (remoteLocations[site]) return;
@@ -237,16 +246,36 @@ export function MovementPage({
   if (error) return <div className="error">{error}</div>;
   if (!loaded) return <div className="empty">Memuat transfer & retur…</div>;
 
+  const returTersaring = returns.filter((r) => {
+    const kata = cariRetur.trim().toLowerCase();
+    if (!kata) return true;
+    return (
+      (r.return_no ?? '').toLowerCase().includes(kata) ||
+      (r.customer_name ?? '').toLowerCase().includes(kata) ||
+      (r.reason ?? '').toLowerCase().includes(kata) ||
+      (r.status ?? '').toLowerCase().includes(kata)
+    );
+  });
+  const batasRetur = 20;
+  const returHalaman = returTersaring.slice(offsetRetur, offsetRetur + batasRetur);
+  const infoRetur: InfoHalaman = {
+    limit: batasRetur,
+    offset: offsetRetur,
+    total: returTersaring.length,
+    halaman: Math.floor(offsetRetur / batasRetur) + 1,
+    total_halaman: Math.max(1, Math.ceil(returTersaring.length / batasRetur)),
+  };
+
   const statusClass = (s: string) => (s === 'CLOSED' ? 'closed' : s === 'IN_PROGRESS' ? 'in_progress' : s === 'CANCELLED' ? 'cancelled' : 'open');
 
   return (
     <div className="stack">
       <div className="subtabs">
         <button className={`subtab ${tab === 'transfer' ? 'subtab--on' : ''}`} onClick={() => setTab('transfer')} type="button">
-          Transfer antar gudang ({transfers.length})
+          Transfer antar gudang ({page?.total ?? transfers.length})
         </button>
         <button className={`subtab ${tab === 'return' ? 'subtab--on' : ''}`} onClick={() => setTab('return')} type="button">
-          Retur pelanggan ({returns.length})
+          Retur pelanggan ({returTersaring.length})
         </button>
       </div>
 
@@ -354,7 +383,10 @@ export function MovementPage({
           <div className="card">
             <div className="card__head">
               <h2>Daftar transfer</h2>
-              <span className="muted small">{transfers.length} dokumen</span>
+              <div className="row">
+                <SearchBox nilai={pg.cari} onCari={pg.setCari} placeholder="Cari nomor / catatan…" label="Cari" />
+                <span className="muted small">{page?.total ?? transfers.length} dokumen</span>
+              </div>
             </div>
             <div className="tablewrap">
             <table className="table table--compact">
@@ -425,6 +457,7 @@ export function MovementPage({
               </tbody>
             </table>
             </div>
+            <Pager page={page} onPage={pg.setOffset} satuan="dokumen" />
 
             {receiving && (
               <div className="editor">
@@ -586,7 +619,18 @@ export function MovementPage({
           <div className="card">
             <div className="card__head">
               <h2>Daftar retur</h2>
-              <span className="muted small">{returns.length} dokumen</span>
+              <div className="row">
+                <SearchBox
+                  nilai={cariRetur}
+                  onCari={(t) => {
+                    setCariRetur(t);
+                    setOffsetRetur(0);
+                  }}
+                  placeholder="Cari nomor / pelanggan…"
+                  label="Cari"
+                />
+                <span className="muted small">{returTersaring.length} dokumen</span>
+              </div>
             </div>
             <div className="tablewrap">
             <table className="table table--compact">
@@ -602,7 +646,7 @@ export function MovementPage({
                 </tr>
               </thead>
               <tbody>
-                {returns.map((r) => (
+                {returHalaman.map((r) => (
                   <tr key={r.id}>
                     <td className="mono">{r.return_no}</td>
                     <td className="small">{r.reason ?? '—'}</td>
@@ -623,7 +667,7 @@ export function MovementPage({
                     </td>
                   </tr>
                 ))}
-                {returns.length === 0 && (
+                {returHalaman.length === 0 && (
                   <tr>
                     <td colSpan={7} className="muted">
                       Belum ada retur.
@@ -633,6 +677,7 @@ export function MovementPage({
               </tbody>
             </table>
             </div>
+            <Pager page={infoRetur} onPage={setOffsetRetur} satuan="dokumen" />
           </div>
         </>
       )}

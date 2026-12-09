@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, fmtDate, fmtNum } from './api';
+import { Pager, SearchBox, usePaging, type InfoHalaman } from './Pager';
 
 type ReceiptRow = {
   id: string;
@@ -51,7 +52,8 @@ export function ReceivingPage({
 }) {
   const [version, setVersion] = useState(0);
   const [receipts, setReceipts] = useState<ReceiptRow[] | null>(null);
-  const [cari, setCari] = useState('');
+  const pg = usePaging(50);
+  const [page, setPage] = useState<InfoHalaman | null>(null);
   const [items, setItems] = useState<ItemOpt[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierOpt[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -67,24 +69,28 @@ export function ReceivingPage({
   const [lines, setLines] = useState<DraftLine[]>([{ item_id: '', qty: '', serials: '', unit_cost: '', lot_no: '', expiry_date: '' }]);
 
   useEffect(() => {
-    if (focus) setCari(focus);
+    if (focus) pg.setCari(focus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
   const reload = useCallback(async () => {
     try {
       const [r, i, s] = await Promise.all([
-        api<{ data: ReceiptRow[] }>('/api/v1/receipts'),
+        api<{ data: ReceiptRow[]; page?: InfoHalaman }>(
+          `/api/v1/receipts?q=${encodeURIComponent(pg.cari)}&limit=${pg.limit}&offset=${pg.offset}`,
+        ),
         api<{ data: ItemOpt[] }>('/api/v1/items?limit=200&active=true'),
         api<{ data: SupplierOpt[] }>('/api/v1/suppliers'),
       ]);
       setReceipts(r.data);
+      setPage(r.page ?? null);
       setItems(i.data);
       setSuppliers(s.data);
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal memuat penerimaan');
     }
-  }, []);
+  }, [pg.cari, pg.offset, pg.limit]);
 
   useEffect(() => {
     void reload();
@@ -194,14 +200,8 @@ export function ReceivingPage({
   if (error) return <div className="error">{error}</div>;
   if (receipts === null) return <div className="empty">Memuat penerimaan…</div>;
 
-  const kata = cari.trim().toLowerCase();
   const daftar = receipts ?? [];
-  const tersaring = daftar.filter(
-    (r) =>
-      !kata ||
-      (r.receipt_no ?? '').toLowerCase().includes(kata) ||
-      (r.supplier ?? '').toLowerCase().includes(kata),
-  );
+  const tersaring = daftar;
 
   return (
     <div className="stack">
@@ -325,18 +325,8 @@ export function ReceivingPage({
         <div className="card__head">
           <h2>Dokumen penerimaan</h2>
           <div className="row">
-            <input
-              className="filter"
-              placeholder="Saring nomor / pemasok…"
-              value={cari}
-              onChange={(e) => setCari(e.target.value)}
-              aria-label="Saring penerimaan"
-            />
-            <span className="muted small">
-              {tersaring.length === daftar.length
-                ? `${daftar.length} dokumen`
-                : `${tersaring.length} dari ${daftar.length} dokumen`}
-            </span>
+            <SearchBox nilai={pg.cari} onCari={pg.setCari} placeholder="Cari nomor / pemasok…" label="Cari" />
+            <span className="muted small">{page?.total ?? daftar.length} dokumen</span>
           </div>
         </div>
         <div className="tablewrap">
@@ -378,6 +368,7 @@ export function ReceivingPage({
           </tbody>
         </table>
             </div>
+        <Pager page={page} onPage={pg.setOffset} satuan="dokumen" />
       </div>
 
       {detail && (

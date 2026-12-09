@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { nextDocNumber, q, q1, tx } from '../../db.ts';
 import { authenticate, HttpError, requirePerm, sendError, assertSiteAccess } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 import { postMovement } from '../inventory/service.ts';
 
 /**
@@ -56,9 +57,9 @@ export async function returnRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'return.execute');
-      const query = req.query as { site_id?: string; status?: string; limit?: string };
+      const query = req.query as { site_id?: string; status?: string };
       assertSiteAccess(ctx, query.site_id);
-      const limit = Math.min(Number(query.limit ?? 50), 200);
+      const paging = bacaPaging(req, 25, 200);
       const rows = await q(
         `select r.id::text, r.return_no, r.status::text, r.reason, r.created_at, r.received_at,
                 s.code as site_code, c.name as customer_name,
@@ -70,11 +71,24 @@ export async function returnRoutes(app: FastifyInstance) {
           where r.tenant_id = $1
             and ($2::uuid is null or r.site_id = $2::uuid)
             and ($3::text is null or r.status::text = $3)
+            and ($4::text is null or r.return_no ilike $4 or coalesce(c.name, '') ilike $4
+                 or coalesce(r.reason, '') ilike $4)
           order by r.created_at desc
-          limit $4`,
-        [ctx.tid, query.site_id ?? null, query.status ?? null, limit],
+          limit $5 offset $6`,
+        [ctx.tid, query.site_id ?? null, query.status ?? null, paging.pola, paging.limit, paging.offset],
       );
-      return reply.send({ data: rows });
+      const total = await q1<{ n: string }>(
+        `select count(*)::text as n
+           from customer_return r
+           left join customer c on c.id = r.customer_id
+          where r.tenant_id = $1
+            and ($2::uuid is null or r.site_id = $2::uuid)
+            and ($3::text is null or r.status::text = $3)
+            and ($4::text is null or r.return_no ilike $4 or coalesce(c.name, '') ilike $4
+                 or coalesce(r.reason, '') ilike $4)`,
+        [ctx.tid, query.site_id ?? null, query.status ?? null, paging.pola],
+      );
+      return reply.send({ data: rows, page: infoHalaman(paging.limit, paging.offset, angka(total?.n)) });
     } catch (err) {
       return sendError(reply, err);
     }

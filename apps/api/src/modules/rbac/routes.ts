@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { q, q1, tx } from '../../db.ts';
 import { authenticate, HttpError, requirePerm, sendError } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 
 /**
  * Pengelolaan RBAC. Sumber kebenaran tetap di database:
@@ -239,9 +240,20 @@ export async function rbacRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'rbac.read');
+      const paging = bacaPaging(req, 25, 200);
       const users = await q<{ id: string; email: string; full_name: string; status: string }>(
-        `select id::text, email, full_name, status from app_user where tenant_id = $1 order by full_name`,
-        [ctx.tid],
+        `select id::text, email, full_name, status from app_user
+          where tenant_id = $1
+            and ($2::text is null or email ilike $2 or full_name ilike $2)
+          order by full_name
+          limit $3 offset $4`,
+        [ctx.tid, paging.pola, paging.limit, paging.offset],
+      );
+      const total = await q1<{ n: string }>(
+        `select count(*)::text as n from app_user
+          where tenant_id = $1
+            and ($2::text is null or email ilike $2 or full_name ilike $2)`,
+        [ctx.tid, paging.pola],
       );
       const assignments = await q<{ user_id: string; role_id: string; role_code: string; site_id: string | null; site_code: string | null }>(
         `select ur.user_id::text, ur.role_id::text, r.code as role_code, ur.site_id::text, s.code as site_code
@@ -256,6 +268,7 @@ export async function rbacRoutes(app: FastifyInstance) {
 
       return reply.send({
         data: users.map((u) => ({ ...u, assignments: byUser[u.id] ?? [] })),
+        page: infoHalaman(paging.limit, paging.offset, angka(total?.n)),
       });
     } catch (err) {
       return sendError(reply, err);

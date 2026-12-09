@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api, ApiError, fmtNum } from './api';
+import { Pager, SearchBox, usePaging, type InfoHalaman } from './Pager';
 
 type Held = {
   item_id: string;
@@ -38,6 +39,9 @@ export function QuarantinePage({
   notify: (kind: 'ok' | 'err', text: string) => void;
 }) {
   const [version, setVersion] = useState(0);
+  const pg = usePaging(50);
+  const [page, setPage] = useState<InfoHalaman | null>(null);
+  const [ringkasanServer, setRingkasanServer] = useState<Record<string, number>>({});
   const [rows, setRows] = useState<Held[] | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -52,11 +56,16 @@ export function QuarantinePage({
     (async () => {
       try {
         const [q, l] = await Promise.all([
-          api<{ data: Held[] }>(`/api/v1/quarantine?site_id=${siteId}`),
+          api<{ data: Held[]; page?: InfoHalaman; total_qty_by_quality?: Record<string, number> }>(
+            `/api/v1/quarantine?site_id=${siteId}&q=${encodeURIComponent(pg.cari)}` +
+              `&limit=${pg.limit}&offset=${pg.offset}`,
+          ),
           api<{ data: Location[] }>(`/api/v1/locations?site_id=${siteId}`),
         ]);
         if (!alive) return;
         setRows(q.data);
+        setPage(q.page ?? null);
+        setRingkasanServer(q.total_qty_by_quality ?? {});
         setLocations(l.data.filter((x) => x.purpose !== 'DOCK'));
         setError(null);
       } catch (err) {
@@ -66,13 +75,10 @@ export function QuarantinePage({
     return () => {
       alive = false;
     };
-  }, [siteId, version]);
+  }, [siteId, version, pg.cari, pg.offset, pg.limit]);
 
-  const summary = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const r of rows ?? []) map[r.quality] = (map[r.quality] ?? 0) + Number(r.qty);
-    return map;
-  }, [rows]);
+  // Ringkasan memakai angka dari server (seluruh hasil filter), bukan hanya halaman ini.
+  const summary = ringkasanServer;
 
   function openAction(row: Held, mode: 'RELEASE' | 'SCRAP') {
     setAction({ row, mode });
@@ -135,7 +141,10 @@ export function QuarantinePage({
       <div className="card">
         <div className="card__head">
           <h2>Stok ditahan</h2>
-          <span className="muted small">{rows.length} baris</span>
+          <div className="row">
+            <SearchBox nilai={pg.cari} onCari={pg.setCari} placeholder="Cari SKU / lot / bin…" label="Cari" />
+            <span className="muted small">{page?.total ?? (rows ?? []).length} baris</span>
+          </div>
         </div>
 
         <div className="tablewrap">
@@ -194,6 +203,7 @@ export function QuarantinePage({
           </tbody>
         </table>
             </div>
+        <Pager page={page} onPage={pg.setOffset} satuan="baris" />
 
         {action && (
           <div className="editor">

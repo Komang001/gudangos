@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { nextDocNumber, q, q1, tx } from '../../db.ts';
 import { authenticate, HttpError, requirePerm, sendError } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 import { postMovement } from '../inventory/service.ts';
 
 // ---------------------------------------------------------------------------
@@ -91,7 +92,8 @@ export async function countingRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'count.execute');
-      const query = req.query as { status?: string; limit?: string };
+      const query = req.query as { status?: string };
+      const paging = bacaPaging(req, 25, 200);
       const rows = await q(
         `select c.id::text, c.count_no, c.type::text, c.status::text, c.scheduled_date,
                 c.started_at, c.closed_at, z.code as zone,
@@ -100,10 +102,19 @@ export async function countingRoutes(app: FastifyInstance) {
                 (select count(*) from cycle_count_line l where l.count_id = c.id and l.variance <> 0) as variance_lines
            from cycle_count c left join zone z on z.id = c.zone_id
           where c.tenant_id = $1 and ($2::text is null or c.status::text = $2)
-          order by c.created_at desc limit $3`,
-        [ctx.tid, query.status ?? null, Math.min(Number(query.limit ?? 50), 200)],
+            and ($3::text is null or c.count_no ilike $3 or coalesce(z.code, '') ilike $3)
+          order by c.created_at desc
+          limit $4 offset $5`,
+        [ctx.tid, query.status ?? null, paging.pola, paging.limit, paging.offset],
       );
-      return reply.send({ data: rows });
+      const totalCount = await q1<{ n: string }>(
+        `select count(*)::text as n
+           from cycle_count c left join zone z on z.id = c.zone_id
+          where c.tenant_id = $1 and ($2::text is null or c.status::text = $2)
+            and ($3::text is null or c.count_no ilike $3 or coalesce(z.code, '') ilike $3)`,
+        [ctx.tid, query.status ?? null, paging.pola],
+      );
+      return reply.send({ data: rows, page: infoHalaman(paging.limit, paging.offset, angka(totalCount?.n)) });
     } catch (err) {
       return sendError(reply, err);
     }
@@ -400,7 +411,8 @@ export async function countingRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'inventory.read');
-      const query = req.query as { status?: string; limit?: string };
+      const query = req.query as { status?: string };
+      const paging = bacaPaging(req, 25, 200);
       const rows = await q(
         `select a.id::text, a.adj_no, a.reason_code, a.status, a.source_type, a.created_at,
                 req.full_name as requested_by, app.full_name as approved_by, a.approved_at,
@@ -410,10 +422,23 @@ export async function countingRoutes(app: FastifyInstance) {
            left join app_user req on req.id = a.requested_by
            left join app_user app on app.id = a.approved_by
           where a.tenant_id = $1 and ($2::text is null or a.status = $2)
-          order by a.created_at desc limit $3`,
-        [ctx.tid, query.status ?? null, Math.min(Number(query.limit ?? 50), 200)],
+            and ($3::text is null or a.adj_no ilike $3 or a.reason_code ilike $3
+                 or coalesce(req.full_name, '') ilike $3)
+          order by a.created_at desc
+          limit $4 offset $5`,
+        [ctx.tid, query.status ?? null, paging.pola, paging.limit, paging.offset],
       );
-      return reply.send({ data: rows });
+      const total = await q1<{ n: string }>(
+        `select count(*)::text as n
+           from inventory_adjustment a
+           left join app_user req on req.id = a.requested_by
+          where a.tenant_id = $1
+            and ($2::text is null or a.status = $2)
+            and ($3::text is null or a.adj_no ilike $3 or a.reason_code ilike $3
+                 or coalesce(req.full_name, '') ilike $3)`,
+        [ctx.tid, query.status ?? null, paging.pola],
+      );
+      return reply.send({ data: rows, page: infoHalaman(paging.limit, paging.offset, angka(total?.n)) });
     } catch (err) {
       return sendError(reply, err);
     }

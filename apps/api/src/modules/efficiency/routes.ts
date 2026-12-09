@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { q, tx } from '../../db.ts';
 import { authenticate, requirePerm, sendError } from '../../http.ts';
+import { bacaPaging, infoHalaman } from '../../paging.ts';
 import {
   analyzeSlotting,
   createReplenishTasks,
@@ -135,12 +136,21 @@ export async function efficiencyRoutes(app: FastifyInstance) {
       requirePerm(ctx, 'inventory.read');
       const query = req.query as { days?: string; site_id?: string };
       const days = Math.min(Math.max(Number(query.days ?? 30), 0), 365);
-      const data = await tx((c) => expiringLots(c, ctx.tid, days, query.site_id));
+      const paging = bacaPaging(req, 25, 200);
+      const semua = await tx((c) => expiringLots(c, ctx.tid, days, query.site_id));
+      const cocok = paging.pola
+        ? semua.filter((d) => {
+            const teks = `${d.sku} ${d.name} ${d.lot_no} ${d.bins}`.toLowerCase();
+            return teks.includes(paging.cari!.toLowerCase());
+          })
+        : semua;
       return reply.send({
         days,
-        expired: data.filter((d) => d.days_left < 0).length,
-        soon: data.filter((d) => d.days_left >= 0).length,
-        data,
+        expired: cocok.filter((d) => d.days_left < 0).length,
+        soon: cocok.filter((d) => d.days_left >= 0).length,
+        sku: new Set(cocok.map((d) => d.sku)).size,
+        data: cocok.slice(paging.offset, paging.offset + paging.limit),
+        page: infoHalaman(paging.limit, paging.offset, cocok.length),
       });
     } catch (err) {
       return sendError(reply, err);

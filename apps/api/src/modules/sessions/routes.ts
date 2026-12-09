@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { q, q1 } from '../../db.ts';
 import { authenticate, HttpError, requirePerm, sendError } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 
 /**
  * Sesi & perangkat.
@@ -50,16 +51,31 @@ export async function sessionRoutes(app: FastifyInstance) {
   app.get('/api/v1/me/sessions', async (req, reply) => {
     try {
       const ctx = await authenticate(req);
+      const paging = bacaPaging(req, 25, 200);
       const rows = await q<SessionRow>(
         `select id::text, jti::text, device_code, platform, user_agent, ip_address::text,
                 created_at, last_seen_at, expires_at, revoked_at, revoked_reason
            from user_session
           where tenant_id = $1 and user_id = $2
+            and ($3::text is null or coalesce(device_code, '') ilike $3
+                 or coalesce(platform, '') ilike $3 or coalesce(user_agent, '') ilike $3
+                 or coalesce(ip_address::text, '') ilike $3)
           order by (revoked_at is null) desc, last_seen_at desc
-          limit 50`,
-        [ctx.tid, ctx.sub],
+          limit $4 offset $5`,
+        [ctx.tid, ctx.sub, paging.pola, paging.limit, paging.offset],
       );
-      return reply.send({ data: shape(rows, ctx.jti) });
+      const total = await q1<{ n: string }>(
+        `select count(*)::text as n from user_session
+          where tenant_id = $1 and user_id = $2
+            and ($3::text is null or coalesce(device_code, '') ilike $3
+                 or coalesce(platform, '') ilike $3 or coalesce(user_agent, '') ilike $3
+                 or coalesce(ip_address::text, '') ilike $3)`,
+        [ctx.tid, ctx.sub, paging.pola],
+      );
+      return reply.send({
+        data: shape(rows, ctx.jti),
+        page: infoHalaman(paging.limit, paging.offset, angka(total?.n)),
+      });
     } catch (err) {
       return sendError(reply, err);
     }

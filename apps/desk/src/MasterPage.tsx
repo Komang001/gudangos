@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api, ApiError, apiText, fmtNum, openPrintable } from './api';
+import { Pager, SearchBox, usePaging, type InfoHalaman } from './Pager';
 import { ImportPanel } from './ImportPanel';
 
 type Tab = 'items' | 'locations' | 'partners' | 'import';
@@ -61,6 +62,8 @@ export function MasterPage({
   const reload = () => setVersion((v) => v + 1);
 
   // data
+  const pg = usePaging(50);
+  const [page, setPage] = useState<InfoHalaman | null>(null);
   const [items, setItems] = useState<ItemRow[]>([]);
   const [uoms, setUoms] = useState<Uom[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
@@ -89,7 +92,9 @@ export function MasterPage({
     (async () => {
       try {
         const [it, uo, zo, lo, su, cu] = await Promise.all([
-          api<{ data: ItemRow[] }>('/api/v1/items?limit=200'),
+          api<{ data: ItemRow[]; page?: InfoHalaman }>(
+            `/api/v1/items?q=${encodeURIComponent(pg.cari)}&limit=${pg.limit}&offset=${pg.offset}`,
+          ),
           api<{ data: Uom[] }>('/api/v1/uoms'),
           api<{ data: Zone[] }>(`/api/v1/zones?site_id=${siteId}`),
           api<{ data: Location[] }>(`/api/v1/locations?site_id=${siteId}`),
@@ -98,6 +103,7 @@ export function MasterPage({
         ]);
         if (!alive) return;
         setItems(it.data);
+        setPage(it.page ?? null);
         setUoms(uo.data);
         setZones(zo.data);
         setLocations(lo.data);
@@ -112,7 +118,7 @@ export function MasterPage({
     return () => {
       alive = false;
     };
-  }, [siteId, version]);
+  }, [siteId, version, pg.cari, pg.offset, pg.limit]);
 
   const activeZones = useMemo(() => zones.filter((z) => z.site_code === sites.find((s) => s.id === siteId)?.code), [zones, sites, siteId]);
 
@@ -353,7 +359,10 @@ export function MasterPage({
           <div className="card">
             <div className="card__head">
               <h2>Daftar barang</h2>
-              <span className="muted small">{items.length} SKU</span>
+              <div className="row">
+                <SearchBox nilai={pg.cari} onCari={pg.setCari} placeholder="Cari SKU / nama…" label="Cari" />
+                <span className="muted small">{page?.total ?? items.length} SKU</span>
+              </div>
             </div>
             <div className="tablewrap">
             <table className="table table--compact table--hover">
@@ -422,6 +431,7 @@ export function MasterPage({
               </tbody>
             </table>
             </div>
+            <Pager page={page} onPage={pg.setOffset} satuan="SKU" />
           </div>
         </>
       )}

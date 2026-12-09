@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { nextDocNumber, q, q1, tx } from '../../db.ts';
 import { authenticate, HttpError, requirePerm, sendError, assertSiteAccess } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 import { postMovement } from '../inventory/service.ts';
 
 /**
@@ -42,9 +43,9 @@ export async function transferRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'inventory.read');
-      const query = req.query as { site_id?: string; status?: string; limit?: string };
+      const query = req.query as { site_id?: string; status?: string };
       assertSiteAccess(ctx, query.site_id);
-      const limit = Math.min(Number(query.limit ?? 50), 200);
+      const paging = bacaPaging(req, 25, 200);
       const rows = await q(
         `select t.id::text, t.transfer_no, t.status::text, t.note, t.created_at, t.sent_at, t.received_at,
                 fs.code as from_site, ts.code as to_site,
@@ -56,11 +57,21 @@ export async function transferRoutes(app: FastifyInstance) {
           where t.tenant_id = $1
             and ($2::uuid is null or t.from_site_id = $2::uuid or t.to_site_id = $2::uuid)
             and ($3::text is null or t.status::text = $3)
+            and ($4::text is null or t.transfer_no ilike $4 or coalesce(t.note, '') ilike $4)
           order by t.created_at desc
-          limit $4`,
-        [ctx.tid, query.site_id ?? null, query.status ?? null, limit],
+          limit $5 offset $6`,
+        [ctx.tid, query.site_id ?? null, query.status ?? null, paging.pola, paging.limit, paging.offset],
       );
-      return reply.send({ data: rows });
+      const total = await q1<{ n: string }>(
+        `select count(*)::text as n
+           from stock_transfer t
+          where t.tenant_id = $1
+            and ($2::uuid is null or t.from_site_id = $2::uuid or t.to_site_id = $2::uuid)
+            and ($3::text is null or t.status::text = $3)
+            and ($4::text is null or t.transfer_no ilike $4 or coalesce(t.note, '') ilike $4)`,
+        [ctx.tid, query.site_id ?? null, query.status ?? null, paging.pola],
+      );
+      return reply.send({ data: rows, page: infoHalaman(paging.limit, paging.offset, angka(total?.n)) });
     } catch (err) {
       return sendError(reply, err);
     }

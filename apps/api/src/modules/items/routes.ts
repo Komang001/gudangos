@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { q, q1 } from '../../db.ts';
 import { authenticate, HttpError, requirePerm, sendError } from '../../http.ts';
+import { infoHalaman } from '../../paging.ts';
 
 const createItemSchema = z.object({
   sku: z.string().min(2),
@@ -46,7 +47,13 @@ export async function itemRoutes(app: FastifyInstance) {
             and ($3::boolean is null or is_active = $3::boolean)`,
         [ctx.tid, search, activeOnly],
       );
-      return reply.send({ data: rows, total: Number(total?.count ?? 0), limit, offset });
+      return reply.send({
+        data: rows,
+        total: Number(total?.count ?? 0),
+        limit,
+        offset,
+        page: infoHalaman(limit, offset, Number(total?.count ?? 0)),
+      });
     } catch (err) {
       return sendError(reply, err);
     }

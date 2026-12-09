@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { nextDocNumber, q, q1, tx } from '../../db.ts';
 import { authenticate, HttpError, requirePerm, sendError } from '../../http.ts';
+import { angka, bacaPaging, infoHalaman } from '../../paging.ts';
 import { allocateOrder } from '../outbound/service.ts';
 
 const createSchema = z.object({
@@ -28,7 +29,8 @@ export async function orderRoutes(app: FastifyInstance) {
     try {
       const ctx = await authenticate(req);
       requirePerm(ctx, 'order.read');
-      const query = req.query as { status?: string; limit?: string };
+      const query = req.query as { status?: string };
+      const paging = bacaPaging(req, 25, 200);
       const rows = await q(
         `select o.id::text, o.order_no, o.status::text, o.priority, o.channel,
                 o.requested_ship_date, o.created_at, c.name as customer,
@@ -40,10 +42,22 @@ export async function orderRoutes(app: FastifyInstance) {
                 (select coalesce(sum(qty_ordered - qty_shipped),0)::float8 from order_line ol where ol.order_id = o.id) as qty_backorder
            from sales_order o left join customer c on c.id = o.customer_id
           where o.tenant_id = $1 and ($2::text is null or o.status::text = $2)
-          order by o.created_at desc limit $3`,
-        [ctx.tid, query.status ?? null, Math.min(Number(query.limit ?? 50), 200)],
+            and ($3::text is null or o.order_no ilike $3 or coalesce(c.name, '') ilike $3
+                 or coalesce(o.channel, '') ilike $3)
+          order by o.created_at desc
+          limit $4 offset $5`,
+        [ctx.tid, query.status ?? null, paging.pola, paging.limit, paging.offset],
       );
-      return reply.send({ data: rows });
+      const total = await q1<{ n: string }>(
+        `select count(*)::text as n
+           from sales_order o left join customer c on c.id = o.customer_id
+          where o.tenant_id = $1
+            and ($2::text is null or o.status::text = $2)
+            and ($3::text is null or o.order_no ilike $3 or coalesce(c.name, '') ilike $3
+                 or coalesce(o.channel, '') ilike $3)`,
+        [ctx.tid, query.status ?? null, paging.pola],
+      );
+      return reply.send({ data: rows, page: infoHalaman(paging.limit, paging.offset, angka(total?.n)) });
     } catch (err) {
       return sendError(reply, err);
     }

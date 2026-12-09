@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, ApiError, downloadCsv, fmtDate, fmtNum, getUser, getToken, login, logoutServer, type User } from './api';
+import { Pager, SearchBox, usePaging, type InfoHalaman } from './Pager';
 
 import { AccessPage } from './AccessPage';
 import { MasterPage } from './MasterPage';
@@ -676,32 +677,33 @@ type SlotRow = {
 };
 
 function StockPage({ siteId, focus }: Ctx) {
-  const stock = useLoad<{ data: StockRow[] }>(() => api(`/api/v1/inventory/available?site_id=${siteId}`), [siteId]);
+  const pg = usePaging(50);
+  const stock = useLoad<{ data: StockRow[]; page?: InfoHalaman }>(
+    () =>
+      api(
+        `/api/v1/inventory/available?site_id=${siteId}&q=${encodeURIComponent(pg.cari)}` +
+          `&limit=${pg.limit}&offset=${pg.offset}`,
+      ),
+    [siteId, pg.cari, pg.offset],
+  );
   const slots = useLoad<{ data: SlotRow[] }>(() => api(`/api/v1/inventory/slots?site_id=${siteId}&limit=300`), [siteId]);
   const [openItem, setOpenItem] = useState<string | null>(null);
 
-  const [cari, setCari] = useState('');
-  // kode dari command palette langsung menjadi isi kotak saring
+  // kode dari command palette langsung menjadi kata pencarian (dicari di server)
   useEffect(() => {
-    if (focus) {
-      setCari(focus);
-      const cocok = (stock.data?.data ?? []).find(
-        (r) => r.sku.toLowerCase() === focus.toLowerCase(),
-      );
-      if (cocok) setOpenItem(cocok.item_id);
-    }
+    if (focus) pg.setCari(focus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+
+  const rows = stock.data?.data ?? [];
+  // Bila datang dari command palette, buka baris yang SKU-nya persis sama (kalau ada di halaman ini).
+  useEffect(() => {
+    if (!focus) return;
+    const cocok = rows.find((r) => r.sku.toLowerCase() === focus.toLowerCase());
+    if (cocok) setOpenItem(cocok.item_id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, stock.data]);
 
-  const semua = stock.data?.data ?? [];
-  const kata = cari.trim().toLowerCase();
-  const rows = kata
-    ? semua.filter(
-        (r) =>
-          r.sku.toLowerCase().includes(kata) ||
-          (r.name ?? '').toLowerCase().includes(kata) ||
-          (r.bin_codes ?? '').toLowerCase().includes(kata),
-      )
-    : semua;
   const detail = (slots.data?.data ?? []).filter((s) => s.item_id === openItem);
 
   return (
@@ -711,14 +713,8 @@ function StockPage({ siteId, focus }: Ctx) {
         title="Stok per SKU"
         actions={
           <div className="row">
-            <input
-              className="filter"
-              placeholder="Saring SKU / nama / bin…"
-              value={cari}
-              onChange={(e) => setCari(e.target.value)}
-              aria-label="Saring stok"
-            />
-            <span className="muted small">{rows.length} SKU</span>
+            <SearchBox nilai={pg.cari} onCari={pg.setCari} placeholder="Cari SKU / nama / bin…" label="Cari" />
+            <span className="muted small">{stock.data?.page?.total ?? rows.length} SKU</span>
             <button
               className="btn btn--ghost btn--sm"
               type="button"
@@ -772,6 +768,7 @@ function StockPage({ siteId, focus }: Ctx) {
           </tbody>
         </table>
             </div>
+        <Pager page={stock.data?.page} onPage={pg.setOffset} satuan="SKU" />
       </Panel>
 
       {openItem && (
@@ -849,14 +846,52 @@ function TasksPage({ siteId }: Ctx) {
   const assigned = useLoad<{ data: TaskRow[] }>(() => api('/api/v1/tasks?status=ASSIGNED&limit=200'), [siteId]);
   const waves = useLoad<{ data: WaveRow[] }>(() => api('/api/v1/waves'), [siteId]);
 
-  const rows = useMemo(
+  const [cariTugas, setCariTugas] = useState('');
+  const [offsetTugas, setOffsetTugas] = useState(0);
+
+  const semuaTugas = useMemo(
     () => [...(assigned.data?.data ?? []), ...(open.data?.data ?? [])],
     [open.data, assigned.data],
   );
+  const tugasTersaring = semuaTugas.filter((t) => {
+    const kata = cariTugas.trim().toLowerCase();
+    if (!kata) return true;
+    return (
+      (t.sku ?? '').toLowerCase().includes(kata) ||
+      (t.from_location ?? '').toLowerCase().includes(kata) ||
+      (t.to_location ?? '').toLowerCase().includes(kata) ||
+      (t.task_type ?? '').toLowerCase().includes(kata)
+    );
+  });
+  const batasTugas = 20;
+  const rows = tugasTersaring.slice(offsetTugas, offsetTugas + batasTugas);
+  const infoTugas: InfoHalaman = {
+    limit: batasTugas,
+    offset: offsetTugas,
+    total: tugasTersaring.length,
+    halaman: Math.floor(offsetTugas / batasTugas) + 1,
+    total_halaman: Math.max(1, Math.ceil(tugasTersaring.length / batasTugas)),
+  };
 
   return (
     <div className="stack">
-      <Panel title="Tugas terbuka" actions={<span className="muted small">{rows.length} tugas</span>}>
+      <Panel
+        title="Tugas terbuka"
+        actions={
+          <div className="row">
+            <SearchBox
+              nilai={cariTugas}
+              onCari={(t) => {
+                setCariTugas(t);
+                setOffsetTugas(0);
+              }}
+              placeholder="Cari SKU / lokasi / jenis…"
+              label="Cari"
+            />
+            <span className="muted small">{tugasTersaring.length} tugas</span>
+          </div>
+        }
+      >
         {open.error && <div className="error">{open.error}</div>}
         <div className="tablewrap">
             <table className="table table--compact">
@@ -899,6 +934,7 @@ function TasksPage({ siteId }: Ctx) {
           </tbody>
         </table>
             </div>
+        <Pager page={infoTugas} onPage={setOffsetTugas} satuan="tugas" />
       </Panel>
 
       <Panel title="Wave picking">
@@ -968,7 +1004,15 @@ type AdjDetail = {
 };
 
 function ApprovalsPage({ siteId, notify, refreshBadges, can }: Ctx) {
-  const list = useLoad<{ data: AdjRow[] }>(() => api('/api/v1/adjustments?status=PENDING'), [siteId]);
+  const pg = usePaging(50);
+  const list = useLoad<{ data: AdjRow[]; page?: InfoHalaman }>(
+    () =>
+      api(
+        `/api/v1/adjustments?status=PENDING&q=${encodeURIComponent(pg.cari)}` +
+          `&limit=${pg.limit}&offset=${pg.offset}`,
+      ),
+    [siteId, pg.cari, pg.offset],
+  );
   const canApprove = can('inventory.adjust.approve');
   const [selected, setSelected] = useState<string | null>(null);
   const detail = useLoad<AdjDetail | null>(
@@ -1000,7 +1044,15 @@ function ApprovalsPage({ siteId, notify, refreshBadges, can }: Ctx) {
 
   return (
     <div className="stack">
-      <Panel title="Menunggu persetujuan" actions={<span className="muted small">{list.data?.data.length ?? 0} dokumen</span>}>
+      <Panel
+        title="Menunggu persetujuan"
+        actions={
+          <div className="row">
+            <SearchBox nilai={pg.cari} onCari={pg.setCari} placeholder="Cari nomor / alasan…" label="Cari" />
+            <span className="muted small">{list.data?.page?.total ?? list.data?.data.length ?? 0} dokumen</span>
+          </div>
+        }
+      >
         {list.error && <div className="error">{list.error}</div>}
         <div className="tablewrap">
             <table className="table table--hover table--compact">
@@ -1037,6 +1089,7 @@ function ApprovalsPage({ siteId, notify, refreshBadges, can }: Ctx) {
           </tbody>
         </table>
             </div>
+        <Pager page={list.data?.page} onPage={pg.setOffset} satuan="dokumen" />
       </Panel>
 
       {selected && (
@@ -1202,9 +1255,17 @@ function ReplenishPage({ siteId, notify }: Ctx) {
 type Expiring = { sku: string; name: string; lot_no: string; expiry_date: string; days_left: number; qty: number; bins: string };
 
 function ExpiryPage({ siteId, days }: Ctx) {
-  const exp = useLoad<{ days: number; expired: number; soon: number; data: Expiring[] }>(
-    () => api(`/api/v1/inventory/expiring?days=365&site_id=${siteId}`),
-    [siteId, days],
+  const pg = usePaging(50);
+  const exp = useLoad<{
+    days: number; expired: number; soon: number; sku: number;
+    data: Expiring[]; page?: InfoHalaman;
+  }>(
+    () =>
+      api(
+        `/api/v1/inventory/expiring?days=365&site_id=${siteId}` +
+          `&q=${encodeURIComponent(pg.cari)}&limit=${pg.limit}&offset=${pg.offset}`,
+      ),
+    [siteId, days, pg.cari, pg.offset],
   );
 
   return (
@@ -1212,9 +1273,14 @@ function ExpiryPage({ siteId, days }: Ctx) {
       <div className="grid grid--3">
         <KpiCard label="Sudah kedaluwarsa" value={fmtNum(exp.data?.expired ?? 0)} hint="lot dengan expiry lewat" tone={(exp.data?.expired ?? 0) > 0 ? 'warn' : 'ok'} />
         <KpiCard label="Akan kedaluwarsa" value={fmtNum(exp.data?.soon ?? 0)} hint="lot dalam horizon data" />
-        <KpiCard label="SKU terpengaruh" value={fmtNum(new Set((exp.data?.data ?? []).map((e) => e.sku)).size)} hint="perlu tindakan FEFO" />
+        <KpiCard label="SKU terpengaruh" value={fmtNum(exp.data?.sku ?? 0)} hint="perlu tindakan FEFO" />
       </div>
-      <Panel title="Daftar lot">
+      <Panel
+        title="Daftar lot"
+        actions={
+          <SearchBox nilai={pg.cari} onCari={pg.setCari} placeholder="Cari SKU / lot / bin…" label="Cari" />
+        }
+      >
         {exp.error && <div className="error">{exp.error}</div>}
         <div className="tablewrap">
             <table className="table table--compact">
@@ -1251,6 +1317,7 @@ function ExpiryPage({ siteId, days }: Ctx) {
           </tbody>
         </table>
             </div>
+        <Pager page={exp.data?.page} onPage={pg.setOffset} satuan="lot" />
       </Panel>
     </div>
   );
@@ -1421,7 +1488,12 @@ function AccessSection({ notify, canManage }: { notify: (kind: 'ok' | 'err', tex
 function OrdersPage({ siteId, notify, can, focus }: Ctx) {
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
-  const orders = useLoad<{ data: OrderRow[] }>(() => api('/api/v1/orders?limit=100'), [siteId, version]);
+  const pg = usePaging(50);
+  const orders = useLoad<{ data: OrderRow[]; page?: InfoHalaman }>(
+    () =>
+      api(`/api/v1/orders?q=${encodeURIComponent(pg.cari)}&limit=${pg.limit}&offset=${pg.offset}`),
+    [siteId, version, pg.cari, pg.offset],
+  );
 
   async function ship(o: OrderRow) {
     const siapKirim = Number(o.qty_picked) - Number(o.qty_shipped);
@@ -1456,21 +1528,12 @@ function OrdersPage({ siteId, notify, can, focus }: Ctx) {
     }
   }
 
-  const [cari, setCari] = useState('');
   useEffect(() => {
-    if (focus) setCari(focus);
+    if (focus) pg.setCari(focus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
-  const semua = orders.data?.data ?? [];
-  const kata = cari.trim().toLowerCase();
-  const rows = kata
-    ? semua.filter(
-        (o) =>
-          o.order_no.toLowerCase().includes(kata) ||
-          (o.customer ?? '').toLowerCase().includes(kata) ||
-          (o.channel ?? '').toLowerCase().includes(kata),
-      )
-    : semua;
+  const rows = orders.data?.data ?? [];
   const adaBackorder = rows.filter((o) => Number(o.qty_backorder) > 0).length;
 
   return (
@@ -1478,16 +1541,10 @@ function OrdersPage({ siteId, notify, can, focus }: Ctx) {
       title="Pesanan keluar"
       actions={
         <div className="row">
-          <input
-            className="filter"
-            placeholder="Saring nomor / pelanggan…"
-            value={cari}
-            onChange={(e) => setCari(e.target.value)}
-            aria-label="Saring pesanan"
-          />
+          <SearchBox nilai={pg.cari} onCari={pg.setCari} placeholder="Cari nomor / pelanggan…" label="Cari" />
           <span className="muted small">
-            {rows.length} pesanan
-            {adaBackorder > 0 ? ` · ${adaBackorder} punya sisa` : ''}
+            {orders.data?.page?.total ?? rows.length} pesanan
+            {adaBackorder > 0 ? ` · ${adaBackorder} di halaman ini punya sisa` : ''}
           </span>
         </div>
       }
@@ -1560,6 +1617,7 @@ function OrdersPage({ siteId, notify, can, focus }: Ctx) {
         </tbody>
       </table>
             </div>
+      <Pager page={orders.data?.page} onPage={pg.setOffset} satuan="pesanan" />
       <p className="muted small">
         Kolom <strong>Sisa</strong> adalah backorder: barang yang belum dikirim dari pesanan ini. Barang yang sudah
         dipicking tapi belum dikirim tetap ditahan untuk pesanan yang sama — tidak bisa direbut pesanan lain.

@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api, ApiError, fmtDate, fmtNum } from './api';
+import { Pager, SearchBox, type InfoHalaman } from './Pager';
 
 type AuditRow = {
   id: string;
@@ -36,6 +37,8 @@ const jam = (detik: number) => {
 export function AuditPage({ notify }: { notify: (kind: 'ok' | 'err', text: string) => void }) {
   const [rows, setRows] = useState<AuditRow[]>([]);
   const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<InfoHalaman | null>(null);
   const [status, setStatus] = useState<OpsStatus | null>(null);
   const [actions, setActions] = useState<{ action: string; n: string }[]>([]);
   const [entities, setEntities] = useState<{ entity_type: string; n: string }[]>([]);
@@ -49,12 +52,12 @@ export function AuditPage({ notify }: { notify: (kind: 'ok' | 'err', text: strin
 
   const load = useCallback(async () => {
     try {
-      const params = new URLSearchParams({ days, limit: '100' });
+      const params = new URLSearchParams({ days, limit: '25', offset: String(offset) });
       if (q.trim()) params.set('q', q.trim());
       if (action) params.set('action', action);
       if (entity) params.set('entity_type', entity);
       const [a, s, f] = await Promise.all([
-        api<{ data: AuditRow[]; total: number }>(`/api/v1/audit?${params}`),
+        api<{ data: AuditRow[]; total: number; page?: InfoHalaman }>(`/api/v1/audit?${params}`),
         api<OpsStatus>('/api/v1/admin/status').catch(() => null),
         api<{ actions: { action: string; n: string }[]; entities: { entity_type: string; n: string }[] }>(
           '/api/v1/audit/facets',
@@ -62,6 +65,7 @@ export function AuditPage({ notify }: { notify: (kind: 'ok' | 'err', text: strin
       ]);
       setRows(a.data);
       setTotal(a.total);
+      setPage(a.page ?? null);
       setStatus(s);
       setActions(f.actions);
       setEntities(f.entities);
@@ -69,7 +73,7 @@ export function AuditPage({ notify }: { notify: (kind: 'ok' | 'err', text: strin
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal memuat jejak audit');
     }
-  }, [q, action, entity, days]);
+  }, [q, action, entity, days, offset]);
 
   useEffect(() => {
     void load();
@@ -168,10 +172,17 @@ export function AuditPage({ notify }: { notify: (kind: 'ok' | 'err', text: strin
         </div>
 
         <div className="row">
-          <label className="field field--tight" style={{ flex: 2 }}>
+          <div className="field field--tight" style={{ flex: 2 }}>
             <span>Cari (aksi / entitas / nama / id)</span>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="mis. adjust, stock, Budi" />
-          </label>
+            <SearchBox
+              nilai={q}
+              onCari={(teks) => {
+                setQ(teks);
+                setOffset(0);
+              }}
+              placeholder="mis. adjust, stock, Budi"
+            />
+          </div>
           <label className="field field--tight">
             <span>Aksi</span>
             <select value={action} onChange={(e) => setAction(e.target.value)}>
@@ -262,6 +273,7 @@ export function AuditPage({ notify }: { notify: (kind: 'ok' | 'err', text: strin
           </tbody>
         </table>
             </div>
+        <Pager page={page} onPage={setOffset} satuan="jejak" />
       </div>
     </div>
   );
