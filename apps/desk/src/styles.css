@@ -157,6 +157,29 @@ body {
 }
 .nav__item:hover { background: var(--sidebar-2); color: #fff; }
 .nav__item--on { background: var(--nav-active); color: #fff; font-weight: 700; }
+/* ---------- grup menu (dropdown) ---------- */
+/* garis pemisah antara akses cepat (Ringkasan, Persetujuan) dan grup menu */
+.nav__pemisah { height: 1px; margin: 6px 4px; background: var(--sidebar-line, rgba(255,255,255,.12)); }
+
+.nav__grup { display: flex; flex-direction: column; gap: 2px; }
+.nav__grup-kepala {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 7px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--muted); cursor: pointer;
+  font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  text-align: left;
+}
+.nav__grup-kepala:hover { background: var(--sidebar-2); color: #fff; }
+.nav__grup-kepala:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.nav__grup-panah { font-size: 15px; line-height: 1; transition: transform .15s ease; opacity: .8; }
+.nav__grup--buka .nav__grup-panah { transform: rotate(90deg); }
+.nav__grup-isi {
+  display: flex; flex-direction: column; gap: 2px;
+  margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--sidebar-line, rgba(255,255,255,.12));
+}
+.nav__grup-isi[hidden] { display: none; }
+.nav__grup-isi .nav__item { font-size: 12.5px; padding: 7px 9px; }
+
 .nav__badge {
   background: var(--warn-bright); color: var(--warn-bright-ink);
   font-size: var(--fs-xs); font-weight: 800;

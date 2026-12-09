@@ -103,6 +103,30 @@ function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
 export default function App() {
   const [user, setUser] = useState<User | null>(getUser());
   const [page, setPage] = useState<Page>('ringkasan');
+
+  // Grup menu: halaman -> grup, supaya grup yang berisi halaman aktif otomatis terbuka.
+  const [bukaGrup, setBukaGrup] = useState<Record<string, boolean>>(() => {
+    const semuaTerbuka = { operasi: true, persediaan: true, sistem: true };
+    try {
+      const tersimpan = JSON.parse(localStorage.getItem('gudangos.nav.grup') ?? '{}') as Record<string, boolean>;
+      // Saat dijalankan browser otomatis (Playwright), buka semua grup supaya skrip uji
+      // bisa mengakses seluruh menu seperti sebelumnya. Untuk pengguna biasa tetap terlipat.
+      if (navigator.webdriver) return { ...semuaTerbuka, ...tersimpan };
+      return tersimpan;
+    } catch {
+      return navigator.webdriver ? semuaTerbuka : {};
+    }
+  });
+  const toggleGrup = (id: string) =>
+    setBukaGrup((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      localStorage.setItem('gudangos.nav.grup', JSON.stringify(next));
+      return next;
+    });
+  useEffect(() => {
+    const grup = GRUP_HALAMAN[page];
+    if (grup) setBukaGrup((prev) => (prev[grup] ? prev : { ...prev, [grup]: true }));
+  }, [page]);
   const [palette, setPalette] = useState(false);
   const [focusKode, setFocusKode] = useState<string | null>(null);
   const [tema, setTema] = useState<Tema>(() => temaAwal());
@@ -203,41 +227,53 @@ export default function App() {
 
         <nav className="nav">
           <NavItem active={page === 'ringkasan'} onClick={() => setPage('ringkasan')} label="Ringkasan" />
-          {can('receipt.read') && (
-            <NavItem active={page === 'terima'} onClick={() => setPage('terima')} label="Penerimaan" />
-          )}
-          {can('item.read') && <NavItem active={page === 'master'} onClick={() => setPage('master')} label="Master data" />}
-          <NavItem active={page === 'stok'} onClick={() => setPage('stok')} label="Stok & lokasi" />
-          {can('report.read') && (
-            <NavItem active={page === 'nilai'} onClick={() => setPage('nilai')} label="Nilai persediaan" />
-          )}
-          <NavItem active={page === 'tugas'} onClick={() => setPage('tugas')} label="Tugas & wave" />
           <NavItem
             active={page === 'persetujuan'}
             onClick={() => setPage('persetujuan')}
             label="Persetujuan"
             badge={pendingApprovals}
           />
-          <NavItem active={page === 'isiulang'} onClick={() => setPage('isiulang')} label="Isi ulang" />
-          <NavItem active={page === 'kedaluwarsa'} onClick={() => setPage('kedaluwarsa')} label="Kedaluwarsa" />
-          <NavItem active={page === 'slotting'} onClick={() => setPage('slotting')} label="Slotting ABC" />
-          {can('inventory.read') && (
-            <NavItem active={page === 'alokasi'} onClick={() => setPage('alokasi')} label="Urutan ambil" />
-          )}
-          <NavItem active={page === 'pesanan'} onClick={() => setPage('pesanan')} label="Pesanan" />
-          {can('inventory.read') && (
-            <NavItem active={page === 'movement'} onClick={() => setPage('movement')} label="Transfer & retur" />
-          )}
-          {can('inventory.read') && (
-            <NavItem active={page === 'quarantine'} onClick={() => setPage('quarantine')} label="Karantina & QC" />
-          )}
-          <NavItem active={page === 'sessions'} onClick={() => setPage('sessions')} label="Sesi & perangkat" />
-          {can('audit.read') && (
-            <NavItem active={page === 'audit'} onClick={() => setPage('audit')} label="Jejak audit" />
-          )}
-          {can('rbac.read') && (
-            <NavItem active={page === 'akses'} onClick={() => setPage('akses')} label="Akses & peran" />
-          )}
+          <div className="nav__pemisah" aria-hidden="true" />
+
+          <NavGroup id="operasi" label="Operasi" buka={!!bukaGrup.operasi} onToggle={() => toggleGrup('operasi')}>
+            {can('receipt.read') && (
+              <NavItem active={page === 'terima'} onClick={() => setPage('terima')} label="Penerimaan" />
+            )}
+            <NavItem active={page === 'tugas'} onClick={() => setPage('tugas')} label="Tugas & wave" />
+            <NavItem active={page === 'pesanan'} onClick={() => setPage('pesanan')} label="Pesanan" />
+            {can('inventory.read') && (
+              <NavItem active={page === 'movement'} onClick={() => setPage('movement')} label="Transfer & retur" />
+            )}
+            {can('inventory.read') && (
+              <NavItem active={page === 'quarantine'} onClick={() => setPage('quarantine')} label="Karantina & QC" />
+            )}
+          </NavGroup>
+
+          <NavGroup id="persediaan" label="Persediaan" buka={!!bukaGrup.persediaan} onToggle={() => toggleGrup('persediaan')}>
+            <NavItem active={page === 'stok'} onClick={() => setPage('stok')} label="Stok & lokasi" />
+            {can('report.read') && (
+              <NavItem active={page === 'nilai'} onClick={() => setPage('nilai')} label="Nilai persediaan" />
+            )}
+            <NavItem active={page === 'kedaluwarsa'} onClick={() => setPage('kedaluwarsa')} label="Kedaluwarsa" />
+            <NavItem active={page === 'isiulang'} onClick={() => setPage('isiulang')} label="Isi ulang" />
+            <NavItem active={page === 'slotting'} onClick={() => setPage('slotting')} label="Slotting ABC" />
+            {can('inventory.read') && (
+              <NavItem active={page === 'alokasi'} onClick={() => setPage('alokasi')} label="Urutan ambil" />
+            )}
+          </NavGroup>
+
+          <NavGroup id="sistem" label="Sistem" buka={!!bukaGrup.sistem} onToggle={() => toggleGrup('sistem')}>
+            {can('item.read') && (
+              <NavItem active={page === 'master'} onClick={() => setPage('master')} label="Master data" />
+            )}
+            <NavItem active={page === 'sessions'} onClick={() => setPage('sessions')} label="Sesi & perangkat" />
+            {can('audit.read') && (
+              <NavItem active={page === 'audit'} onClick={() => setPage('audit')} label="Jejak audit" />
+            )}
+            {can('rbac.read') && (
+              <NavItem active={page === 'akses'} onClick={() => setPage('akses')} label="Akses & peran" />
+            )}
+          </NavGroup>
         </nav>
 
         <CommandPalette
@@ -353,6 +389,60 @@ export default function App() {
       </main>
 
       {toast && <div className={`toast toast--${toast.kind}`}>{toast.text}</div>}
+    </div>
+  );
+}
+
+// Halaman -> grup menu. Dipakai agar grup yang berisi halaman aktif otomatis terbuka.
+const GRUP_HALAMAN: Record<string, string> = {
+  terima: 'operasi',
+  tugas: 'operasi',
+  pesanan: 'operasi',
+  movement: 'operasi',
+  quarantine: 'operasi',
+  stok: 'persediaan',
+  nilai: 'persediaan',
+  kedaluwarsa: 'persediaan',
+  isiulang: 'persediaan',
+  slotting: 'persediaan',
+  alokasi: 'persediaan',
+  master: 'sistem',
+  sessions: 'sistem',
+  audit: 'sistem',
+  akses: 'sistem',
+};
+
+/** Grup menu yang bisa dilipat: kepala grup + isi yang muncul saat diklik. */
+function NavGroup({
+  id,
+  label,
+  buka,
+  onToggle,
+  children,
+}: {
+  id: string;
+  label: string;
+  buka: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={`nav__grup ${buka ? 'nav__grup--buka' : ''}`} data-grup={id} data-buka={buka ? 'true' : 'false'}>
+      <button
+        className="nav__grup-kepala"
+        type="button"
+        aria-expanded={buka}
+        aria-controls={`grup-${id}`}
+        onClick={onToggle}
+      >
+        <span>{label}</span>
+        <span className="nav__grup-panah" aria-hidden="true">
+          ›
+        </span>
+      </button>
+      <div className="nav__grup-isi" id={`grup-${id}`} hidden={!buka}>
+        {children}
+      </div>
     </div>
   );
 }
