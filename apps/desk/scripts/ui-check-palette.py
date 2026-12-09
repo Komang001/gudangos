@@ -87,7 +87,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1200)
     judul = pg.inner_text(".topbar h1")
     must("Stok" in judul, "Enter membuka halaman Stok", judul)
-    nilai = pg.input_value(".filter").strip()
+    nilai = pg.input_value('.searchbox__input').strip()
     must(nilai.upper().startswith("SPR-BRG"), "saringan halaman Stok terisi kode dari palette", nilai)
     baris_tabel = pg.locator(".table tbody tr").count()
     must(baris_tabel >= 1, "tabel langsung tersaring dan berisi baris", baris_tabel)
