@@ -159,7 +159,14 @@ async function housekeeping(): Promise<void> {
  * backup harian berjalan sendiri tanpa perlu Task Scheduler yang diblokir mesin ini.
  */
 export function startMaintenance(): void {
-  const hour = Number(process.env.BACKUP_HOUR ?? 2);
+  // Backup dinilai dari USIA backup terakhir, bukan jam dinding. Laptop ini sering mati/tidur
+  // pada jam tetap (mis. 02:00), jadi penjadwal berbasis "jam == 2" tidak pernah kena.
+  // Dengan ambang usia, begitu API hidup lagi ia langsung mengejar backup yang terlewat.
+  // 0 diizinkan khusus untuk pengujian (backup pada tick berikutnya); produksi memakai 20.
+  const umurJam = Math.max(0, Number(process.env.BACKUP_UMUR_JAM ?? 20));
+  const umurPeringatan = umurJam + 10;
+  let terakhirIngat = 0; // throttle notifikasi agar tidak spam tiap 30 menit
+
   const tick = async () => {
     try {
       const last = await q1<{ started_at: string | null }>(
@@ -167,13 +174,15 @@ export function startMaintenance(): void {
       );
       const lastMs = last?.started_at ? new Date(last.started_at).getTime() : 0;
       const ageHours = (Date.now() - lastMs) / 3_600_000;
-      const nowHour = new Date().getHours();
-      if (ageHours >= 20 && nowHour === hour) {
+
+      if (ageHours >= umurJam) {
         const res = await runBackup({ triggerBy: 'JADWAL' });
         console.log(`[backup] ${res.ok ? 'sukses' : 'GAGAL'} ${res.file ?? res.error ?? ''} (${res.ms} ms)`);
-        await housekeeping();
+        if (res.ok) await housekeeping();
       }
-      if (ageHours >= 26) {
+
+      if (ageHours >= umurPeringatan && Date.now() - terakhirIngat > 12 * 3_600_000) {
+        terakhirIngat = Date.now();
         console.warn(`[backup] peringatan: backup terakhir ${ageHours.toFixed(1)} jam lalu`);
         await notifyOps(`Backup terakhir ${ageHours.toFixed(1)} jam lalu — periksa penjadwal.`);
       }
@@ -184,5 +193,5 @@ export function startMaintenance(): void {
   // cek tiap 30 menit; aman dijalankan berkali-kali karena berbasis "usia backup terakhir"
   setInterval(() => void tick(), 30 * 60 * 1000);
   setTimeout(() => void tick(), 60_000);
-  console.log(`[backup] penjadwal aktif — target harian jam ${hour}:00 (BACKUP_HOUR)`);
+  console.log(`[backup] penjadwal aktif — backup dijalankan bila usia terakhir >= ${umurJam} jam`);
 }

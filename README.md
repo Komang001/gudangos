@@ -881,7 +881,8 @@ Tiga hal yang membuat aplikasi belum layak dipercaya menyimpan uang, sekarang di
 
 ### Backup
 
-- Penjadwal hidup **di dalam proses API** (`startMaintenance()`), target harian `BACKUP_HOUR` (bawaan 02:00), karena Task Scheduler diblokir kebijakan mesin ini.
+- Penjadwal hidup **di dalam proses API** (`startMaintenance()`), dan menilai dari **usia backup terakhir** (`BACKUP_UMUR_JAM`, bawaan 20 jam), bukan jam dinding. Laptop ini sering mati/tidur pada jam tetap, sehingga aturan lama "hanya jalan bila jam == 02:00" membuat backup terlewat berhari-hari; dengan ambang usia, backup langsung mengejar begitu API hidup.
+- Pemeriksaan tiap 30 menit; notifikasi keterlambatan dibatasi sekali per 12 jam agar tidak spam.
 - Setiap dump **diverifikasi dengan membaca ulang isinya** (`pg_restore --list`, jumlah tabel berisi data) — backup yang belum terbukti bisa dibaca bukan backup.
 - Retensi: 14 backup terakhir + satu per Senin selama 60 hari.
 - Bisa dijalankan kapan saja dari dashboard (**Backup sekarang**) atau `node scripts/backup.js [--verify]`; `--verify` melakukan restore nyata ke database sementara dan membandingkan jumlah baris ledger.
@@ -889,7 +890,7 @@ Tiga hal yang membuat aplikasi belum layak dipercaya menyimpan uang, sekarang di
 
 ### Alarm & penjaga
 
-- `scripts/watchdog.js` memeriksa API tiap 5 menit; kalau mati, menyalakan ulang lewat launcher dan mengabari pemilik. Autostart lewat registry `GudangOS-Watchdog`.
+- `scripts/watchdog.ps1` (Scheduled Task `GudangOS Watchdog`, tiap 5 menit, tanpa jendela) memeriksa API lokal lalu alamat publik; kalau perlu, memulihkan tunnel + `API_BASE` + Pages.
 - Notifikasi Telegram **opsional**: isi `TELEGRAM_BOT_TOKEN` + `ALERT_CHAT_ID` di `apps/api/.env`. Tanpa itu, alarm tetap ditulis ke log dan dashboard.
 - Inilah yang gagal minggu ini: API mati lima hari tanpa pemberitahuan. Sekarang ada penjaga, status, dan alarm.
 
